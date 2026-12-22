@@ -1,0 +1,1450 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Arcana Recall — Tarot Visual Memory Studio</title>
+  <script src="https://cdn.tailwindcss.com/3.4.17"></script>
+  <script src="https://unpkg.com/lucide@0.460.0/dist/umd/lucide.min.js"></script>
+  <style>
+    @import url('https://fonts.googleapis.com/css2?family=Cinzel:wght@500;600;700&family=Inter:wght@400;500;600;700&family=Noto+Serif+Hebrew:wght@500;700&display=swap');
+    .font-hebrew { font-family: 'Noto Serif Hebrew', 'Times New Roman', serif; direction: rtl; }
+
+    :root {
+      --bg-deep: #0b0d17;
+      --bg-surface: #131728;
+      --bg-elevated: #1b2038;
+      --gold: #d4af37;
+      --gold-soft: rgba(212, 175, 55, 0.28);
+      --ivory: #f4f2ec;
+    }
+
+    * { box-sizing: border-box; }
+
+    body {
+      margin: 0;
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+      background:
+        radial-gradient(circle at 15% 10%, rgba(167, 139, 250, 0.14), transparent 38%),
+        radial-gradient(circle at 85% 15%, rgba(212, 175, 55, 0.10), transparent 35%),
+        radial-gradient(circle at 50% 90%, rgba(56, 189, 248, 0.08), transparent 40%),
+        var(--bg-deep);
+      color: var(--ivory);
+      min-height: 100vh;
+    }
+
+    .font-display {
+      font-family: 'Cinzel', Georgia, serif;
+      letter-spacing: 0.04em;
+    }
+
+    /* 3D Flashcard Flip (WebKit/iOS Safari safe) */
+    .card-scene {
+      perspective: 1400px;
+      -webkit-perspective: 1400px;
+    }
+    .card-inner {
+      position: relative;
+      width: 100%;
+      height: 400px;
+      transform-style: preserve-3d;
+      -webkit-transform-style: preserve-3d;
+      transition: transform 0.62s cubic-bezier(0.22, 1, 0.36, 1);
+      cursor: pointer;
+    }
+    @media (min-width: 640px) {
+      .card-inner {
+        height: 360px;
+      }
+    }
+    .card-inner.is-flipped {
+      transform: rotateY(180deg);
+      -webkit-transform: rotateY(180deg);
+    }
+    .card-face {
+      position: absolute !important;
+      top: 0;
+      left: 0;
+      right: 0;
+      bottom: 0;
+      width: 100%;
+      height: 100%;
+      backface-visibility: hidden;
+      -webkit-backface-visibility: hidden;
+      border-radius: 1.5rem;
+      overflow: hidden;
+    }
+    .card-front {
+      transform: rotateY(0deg);
+      -webkit-transform: rotateY(0deg);
+      z-index: 2;
+    }
+    .card-back {
+      transform: rotateY(180deg);
+      -webkit-transform: rotateY(180deg);
+      z-index: 1;
+    }
+    .card-inner.is-flipped .card-front {
+      z-index: 1;
+      pointer-events: none;
+    }
+    .card-inner.is-flipped .card-back {
+      z-index: 2;
+      pointer-events: auto;
+    }
+    .card-inner:not(.is-flipped) .card-back {
+      pointer-events: none;
+    }
+
+    /* Subtle tarot inner frame (never override .card-face absolute positioning) */
+    .tarot-frame:not(.card-face) {
+      position: relative;
+    }
+    .tarot-frame::before {
+      content: "";
+      position: absolute;
+      inset: 10px;
+      border: 1px solid rgba(212, 175, 55, 0.32);
+      border-radius: 1.1rem;
+      pointer-events: none;
+    }
+    .tarot-frame::after {
+      content: "";
+      position: absolute;
+      inset: 14px;
+      border: 1px dashed rgba(212, 175, 55, 0.16);
+      border-radius: 0.9rem;
+      pointer-events: none;
+    }
+
+    /* Custom subtle scrollbar */
+    ::-webkit-scrollbar { width: 8px; height: 8px; }
+    ::-webkit-scrollbar-track { background: #0b0d17; }
+    ::-webkit-scrollbar-thumb { background: #2c3456; border-radius: 999px; }
+    ::-webkit-scrollbar-thumb:hover { background: #3f4a7a; }
+
+    .tab-btn.active {
+      background: rgba(212, 175, 55, 0.16);
+      color: #f6e08b;
+      border-color: rgba(212, 175, 55, 0.5);
+    }
+    .pill-btn.active {
+      background: #f4f2ec;
+      color: #0b0d17;
+      border-color: #f4f2ec;
+    }
+    .mini-card {
+      transition: transform 0.18s ease, border-color 0.18s ease, box-shadow 0.18s ease;
+    }
+    .mini-card:hover {
+      transform: translateY(-3px);
+      box-shadow: 0 12px 26px rgba(0, 0, 0, 0.38);
+    }
+    @keyframes fadeSlide {
+      from { opacity: 0; transform: translateY(8px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+    .animate-in {
+      animation: fadeSlide 0.28s ease forwards;
+    }
+  </style>
+</head>
+<body class="antialiased selection:bg-amber-400/30 selection:text-amber-100">
+
+  <!-- Top Header -->
+  <header class="sticky top-0 z-30 border-b border-white/10 bg-[#0b0d17]/85 backdrop-blur-md">
+    <div class="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-3 px-4 py-3 sm:px-6">
+      <div class="flex items-center gap-3">
+        <div class="flex h-9 w-9 items-center justify-center rounded-xl border border-amber-400/40 bg-amber-400/10 text-amber-300 shadow-inner">
+          <svg class="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
+            <path d="M12 2L14.5 8.5L21 11L14.5 13.5L12 20L9.5 13.5L3 11L9.5 8.5L12 2Z"/>
+          </svg>
+        </div>
+        <div>
+          <h1 class="font-display text-base font-semibold leading-tight text-amber-100 sm:text-lg">Arcana Recall</h1>
+          <p class="text-[11px] text-slate-400">Complete 78-Card Tarot Deck · Visual Memory Studio</p>
+        </div>
+      </div>
+
+      <!-- Navigation Tabs -->
+      <nav class="flex items-center gap-1.5 overflow-x-auto py-0.5" aria-label="Main Navigation">
+        <button data-tab="flashcards" class="tab-btn active flex items-center gap-1.5 whitespace-nowrap rounded-lg border border-white/10 px-3 py-1.5 text-xs font-medium text-slate-300 transition hover:border-amber-300/40 hover:text-white sm:text-sm">
+          <i data-lucide="layers" class="h-3.5 w-3.5"></i> Flashcards
+        </button>
+        <button data-tab="quiz" class="tab-btn flex items-center gap-1.5 whitespace-nowrap rounded-lg border border-white/10 px-3 py-1.5 text-xs font-medium text-slate-300 transition hover:border-amber-300/40 hover:text-white sm:text-sm">
+          <i data-lucide="sparkles" class="h-3.5 w-3.5"></i> Quiz
+        </button>
+        <button data-tab="gallery" class="tab-btn flex items-center gap-1.5 whitespace-nowrap rounded-lg border border-white/10 px-3 py-1.5 text-xs font-medium text-slate-300 transition hover:border-amber-300/40 hover:text-white sm:text-sm">
+          <i data-lucide="layout-grid" class="h-3.5 w-3.5"></i> Gallery
+        </button>
+        <button data-tab="guide" class="tab-btn flex items-center gap-1.5 whitespace-nowrap rounded-lg border border-white/10 px-3 py-1.5 text-xs font-medium text-slate-300 transition hover:border-amber-300/40 hover:text-white sm:text-sm">
+          <i data-lucide="book-open" class="h-3.5 w-3.5"></i> Guide
+        </button>
+      </nav>
+    </div>
+
+    <!-- Compact Mastery Progress Strip -->
+    <div class="border-t border-white/5 bg-[#0e1120]/70">
+      <div class="mx-auto flex max-w-6xl items-center gap-3 px-4 py-1.5 text-xs sm:px-6">
+        <span class="whitespace-nowrap font-medium text-slate-300">Mastery:</span>
+        <div class="h-2 flex-1 overflow-hidden rounded-full bg-slate-800/90">
+          <div id="mastery-bar-fill" class="h-full rounded-full bg-gradient-to-r from-amber-400 via-emerald-400 to-teal-300 transition-all duration-500" style="width: 0%"></div>
+        </div>
+        <span id="mastery-summary-text" class="whitespace-nowrap font-semibold text-amber-200">0 / 78 (0%)</span>
+        <button id="btn-open-reset" class="hidden rounded px-1.5 py-0.5 text-[11px] text-slate-400 transition hover:bg-white/5 hover:text-rose-300 sm:inline-block" title="Reset mastery progress">
+          Reset
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <main class="mx-auto max-w-6xl px-4 py-3.5 sm:px-6">
+
+    <!-- SHARED FILTER BAR (shown in Flashcards & Gallery) -->
+    <section id="filter-bar" class="mb-4 rounded-2xl border border-white/10 bg-[#131728]/80 px-3.5 py-2.5 shadow-lg">
+      <div class="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
+        <div class="flex flex-wrap items-center gap-1.5" id="suit-filters">
+          <button data-suit="All" class="pill-btn active rounded-full border border-white/15 px-3 py-1 text-xs font-medium text-slate-300 transition hover:border-white/40">All (78)</button>
+          <button data-suit="Major Arcana" class="pill-btn rounded-full border border-white/15 px-3 py-1 text-xs font-medium text-violet-200 transition hover:border-violet-400/60">Major (22)</button>
+          <button data-suit="Wands" class="pill-btn rounded-full border border-white/15 px-3 py-1 text-xs font-medium text-orange-200 transition hover:border-orange-400/60">Wands · Fire (14)</button>
+          <button data-suit="Cups" class="pill-btn rounded-full border border-white/15 px-3 py-1 text-xs font-medium text-sky-200 transition hover:border-sky-400/60">Cups · Water (14)</button>
+          <button data-suit="Swords" class="pill-btn rounded-full border border-white/15 px-3 py-1 text-xs font-medium text-slate-200 transition hover:border-slate-300/60">Swords · Air (14)</button>
+          <button data-suit="Pentacles" class="pill-btn rounded-full border border-white/15 px-3 py-1 text-xs font-medium text-emerald-200 transition hover:border-emerald-400/60">Pentacles · Earth (14)</button>
+        </div>
+
+        <div class="flex flex-wrap items-center gap-2">
+          <select id="status-filter" aria-label="Filter by mastery status" class="rounded-lg border border-white/15 bg-[#0b0d17] px-2.5 py-1.5 text-xs text-slate-200 focus:border-amber-400/60 focus:outline-none">
+            <option value="all">All Statuses</option>
+            <option value="new">Unseen</option>
+            <option value="review">Needs Review</option>
+            <option value="learning">Learning</option>
+            <option value="mastered">Mastered</option>
+          </select>
+
+          <div id="gallery-search-wrap" class="relative hidden">
+            <i data-lucide="search" class="pointer-events-none absolute left-2.5 top-2 h-3.5 w-3.5 text-slate-400"></i>
+            <input id="gallery-search" type="text" placeholder="Search card or keyword..." class="w-48 rounded-lg border border-white/15 bg-[#0b0d17] py-1.5 pl-8 pr-3 text-xs text-slate-100 placeholder-slate-500 focus:border-amber-400/60 focus:outline-none sm:w-56">
+          </div>
+
+          <button id="btn-shuffle" class="flex items-center gap-1.5 rounded-lg border border-white/15 bg-white/5 px-2.5 py-1.5 text-xs font-medium text-slate-200 transition hover:border-amber-300/50 hover:text-amber-200">
+            <i data-lucide="shuffle" class="h-3.5 w-3.5"></i> Shuffle
+          </button>
+        </div>
+      </div>
+    </section>
+
+    <!-- VIEW 1: FLASHCARDS -->
+    <section id="view-flashcards" class="animate-in">
+      <div id="flashcard-empty" class="hidden rounded-2xl border border-dashed border-white/20 bg-[#131728]/60 p-12 text-center">
+        <i data-lucide="sparkles" class="mx-auto mb-3 h-8 w-8 text-amber-300/70"></i>
+        <p class="font-display text-lg text-amber-100">No cards match this filter</p>
+        <p class="mt-1 text-sm text-slate-400">Try choosing a different suit or mastery status.</p>
+        <button id="btn-clear-filters-fc" class="mt-4 rounded-xl border border-amber-400/40 bg-amber-400/15 px-4 py-2 text-xs font-semibold text-amber-200 hover:bg-amber-400/25">Show All 78 Cards</button>
+      </div>
+
+      <div id="flashcard-stage" class="mx-auto max-w-xl">
+        <!-- Position & Hint Controls -->
+        <div class="mb-3 flex items-center justify-between text-xs text-slate-400">
+          <span id="fc-counter" class="font-medium text-slate-300">Card 1 of 78</span>
+          <div class="flex items-center gap-3">
+            <label class="flex cursor-pointer items-center gap-1.5 select-none">
+              <input id="toggle-hint" type="checkbox" class="rounded border-slate-600 bg-slate-900 text-amber-400 focus:ring-amber-400/40">
+              <span>Show keyword hint</span>
+            </label>
+            <button id="btn-flip-top" class="flex items-center gap-1 text-amber-300 hover:text-amber-200">
+              <i data-lucide="rotate-cw" class="h-3.5 w-3.5"></i> Flip
+            </button>
+          </div>
+        </div>
+
+        <!-- 3D Flip Card -->
+        <div class="card-scene">
+          <div id="fc-inner" class="card-inner" tabindex="0" role="button" aria-label="Flip tarot flashcard">
+            <!-- FRONT -->
+            <div id="fc-front" class="card-face card-front tarot-frame flex h-full w-full flex-col items-center justify-between border border-amber-300/40 bg-[#15192d] p-6 text-center shadow-2xl">
+              <div class="flex w-full items-center justify-between text-[11px] font-semibold uppercase tracking-widest">
+                <span id="fc-front-suit" class="rounded-full border border-white/15 px-2.5 py-0.5 text-slate-200">Major Arcana</span>
+                <span id="fc-front-status" class="rounded-full px-2.5 py-0.5 text-[10px] font-semibold uppercase">Unseen</span>
+              </div>
+
+              <div class="flex flex-col items-center justify-center">
+                <div id="fc-front-emblem" class="mb-3 flex h-20 w-20 items-center justify-center rounded-full border border-amber-400/30 bg-white/5 shadow-inner"></div>
+                <p id="fc-front-numeral" class="font-display text-xs tracking-[0.25em] text-amber-300/90">0</p>
+                <h2 id="fc-front-title" class="font-display mt-0.5 text-3xl font-bold text-amber-50 sm:text-4xl">The Fool</h2>
+                <p id="fc-front-element" class="mt-1.5 text-[11px] uppercase tracking-widest text-slate-400">Trump Card</p>
+                <p id="fc-front-hint" class="mt-2.5 hidden max-w-sm rounded-lg border border-amber-400/25 bg-amber-400/10 px-3 py-1 text-xs text-amber-100"></p>
+              </div>
+
+              <div class="flex items-center gap-1.5 text-[11px] text-slate-400">
+                <i data-lucide="pointer" class="h-3.5 w-3.5"></i> Tap card or press <kbd class="rounded border border-white/15 bg-white/5 px-1.5 py-0.5 font-mono text-[10px] text-slate-200">Space</kbd> to flip
+              </div>
+            </div>
+
+            <!-- BACK -->
+            <div id="fc-back" class="card-face card-back tarot-frame flex h-full w-full flex-col justify-between border border-amber-300/50 bg-[#171c33] p-6 shadow-2xl">
+              <div class="flex items-center justify-between gap-2">
+                <p id="fc-back-meta" class="text-[11px] font-semibold uppercase tracking-widest text-amber-300/90">Definition</p>
+                <span id="fc-back-element-badge" class="rounded-full border border-white/15 px-2.5 py-0.5 text-[11px] font-medium text-slate-200">N/A</span>
+              </div>
+
+              <div class="my-2 flex flex-1 flex-col justify-center gap-3">
+                <div>
+                  <p class="mb-1 text-[10px] font-semibold uppercase tracking-widest text-slate-400">Definition</p>
+                  <p id="fc-back-desc" class="text-sm leading-relaxed text-slate-100 sm:text-[15px]"></p>
+                </div>
+
+                <div>
+                  <p class="mb-1 text-[10px] font-semibold uppercase tracking-widest text-slate-400">Keywords</p>
+                  <div id="fc-back-keywords" class="flex flex-wrap gap-1.5"></div>
+                </div>
+
+                <div class="grid grid-cols-2 gap-2 rounded-xl border border-white/10 bg-black/25 px-3 py-2 text-[11px]">
+                  <div class="truncate">
+                    <span id="fc-back-slot1-label" class="block text-[9px] uppercase tracking-wider text-slate-400">Suit Theme</span>
+                    <span id="fc-back-suit-theme" class="font-medium text-slate-200"></span>
+                  </div>
+                  <div class="truncate">
+                    <span id="fc-back-slot2-label" class="block text-[9px] uppercase tracking-wider text-slate-400">Rank Theme</span>
+                    <span id="fc-back-rank-theme" class="font-medium text-slate-200"></span>
+                  </div>
+                </div>
+              </div>
+
+              <div class="flex items-center justify-between text-[11px] text-slate-400">
+                <a id="fc-back-source" href="#" target="_blank" rel="noopener noreferrer" class="flex items-center gap-1 text-amber-300/90 hover:text-amber-200 hover:underline">
+                  <i data-lucide="image" class="h-3 w-3"></i> Source Reference
+                </a>
+                <span>Click or press Space to flip</span>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Recall Rating Buttons -->
+        <div class="mt-4 grid grid-cols-3 gap-2.5">
+          <button data-rate="review" class="rate-btn flex flex-col items-center justify-center rounded-xl border border-rose-400/35 bg-rose-500/10 py-2.5 text-rose-200 transition hover:bg-rose-500/20">
+            <span class="text-xs font-semibold">Needs Review</span>
+            <span class="text-[10px] opacity-75">Key: 1</span>
+          </button>
+          <button data-rate="learning" class="rate-btn flex flex-col items-center justify-center rounded-xl border border-amber-400/35 bg-amber-500/10 py-2.5 text-amber-200 transition hover:bg-amber-500/20">
+            <span class="text-xs font-semibold">Learning</span>
+            <span class="text-[10px] opacity-75">Key: 2</span>
+          </button>
+          <button data-rate="mastered" class="rate-btn flex flex-col items-center justify-center rounded-xl border border-emerald-400/35 bg-emerald-500/10 py-2.5 text-emerald-200 transition hover:bg-emerald-500/20">
+            <span class="text-xs font-semibold">Mastered</span>
+            <span class="text-[10px] opacity-75">Key: 3</span>
+          </button>
+        </div>
+
+        <!-- Prev / Next Navigation -->
+        <div class="mt-3 flex items-center justify-between gap-3">
+          <button id="btn-prev" class="flex items-center gap-1.5 rounded-xl border border-white/15 bg-white/5 px-4 py-2 text-xs font-medium text-slate-200 transition hover:bg-white/10">
+            <i data-lucide="chevron-left" class="h-4 w-4"></i> Previous
+          </button>
+          <p class="hidden text-[11px] text-slate-500 sm:block">Shortcuts: ← → Navigate · Space Flip · 1–3 Rate</p>
+          <button id="btn-next" class="flex items-center gap-1.5 rounded-xl border border-white/15 bg-white/5 px-4 py-2 text-xs font-medium text-slate-200 transition hover:bg-white/10">
+            Next <i data-lucide="chevron-right" class="h-4 w-4"></i>
+          </button>
+        </div>
+      </div>
+    </section>
+
+    <!-- VIEW 2: QUIZ MODE -->
+    <section id="view-quiz" class="hidden animate-in">
+      <div class="mx-auto max-w-2xl">
+        <!-- Quiz Config & Score Bar -->
+        <div class="mb-5 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-white/10 bg-[#131728]/90 p-4">
+          <div class="flex flex-wrap items-center gap-2">
+            <select id="quiz-mode" aria-label="Quiz mode" class="rounded-lg border border-white/15 bg-[#0b0d17] px-3 py-1.5 text-xs font-medium text-slate-100 focus:border-amber-400/60 focus:outline-none">
+              <option value="meaning-to-card">Meaning → Card Name</option>
+              <option value="card-to-keywords">Card Name → Keywords</option>
+              <option value="card-to-element">Card Name → Element & Suit</option>
+              <option value="hebrew-to-card">Hebrew Letter → Major Arcana</option>
+            </select>
+            <select id="quiz-suit" aria-label="Quiz suit scope" class="rounded-lg border border-white/15 bg-[#0b0d17] px-3 py-1.5 text-xs font-medium text-slate-100 focus:border-amber-400/60 focus:outline-none">
+              <option value="All">All 78 Cards</option>
+              <option value="Major Arcana">Major Arcana Only</option>
+              <option value="Wands">Wands (Fire)</option>
+              <option value="Cups">Cups (Water)</option>
+              <option value="Swords">Swords (Air)</option>
+              <option value="Pentacles">Pentacles (Earth)</option>
+            </select>
+          </div>
+          <div class="flex items-center gap-4 text-xs">
+            <div><span class="text-slate-400">Score:</span> <strong id="quiz-score" class="text-emerald-300">0 / 0</strong></div>
+            <div><span class="text-slate-400">Streak:</span> <strong id="quiz-streak" class="text-amber-300">0 🔥</strong></div>
+          </div>
+        </div>
+
+        <!-- Quiz Question Card -->
+        <div class="tarot-frame rounded-3xl border border-amber-300/35 bg-[#15192d] p-7 shadow-2xl sm:p-9">
+          <div class="flex items-center justify-between text-[11px] font-semibold uppercase tracking-widest text-amber-300/90">
+            <span id="quiz-prompt-label">Identify the card from its meaning</span>
+            <span id="quiz-q-badge" class="rounded-full border border-white/15 px-2.5 py-0.5 text-slate-300">Q1</span>
+          </div>
+
+          <div id="quiz-prompt-body" class="my-6"></div>
+
+          <div id="quiz-options" class="grid grid-cols-1 gap-2.5 sm:grid-cols-2"></div>
+
+          <div id="quiz-feedback" class="mt-5 hidden rounded-xl border p-4 text-sm"></div>
+
+          <div class="mt-5 flex justify-end">
+            <button id="btn-quiz-next" class="hidden items-center gap-1.5 rounded-xl bg-amber-400 px-5 py-2.5 text-xs font-semibold text-[#0b0d17] transition hover:bg-amber-300">
+              Next Question <i data-lucide="arrow-right" class="h-4 w-4"></i>
+            </button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- VIEW 3: DECK GALLERY -->
+    <section id="view-gallery" class="hidden animate-in">
+      <div id="gallery-meta" class="mb-3 flex flex-wrap items-center justify-between gap-2 text-xs text-slate-400">
+        <span id="gallery-count">Showing 78 cards</span>
+        <span>Click any card to inspect full description &amp; update mastery</span>
+      </div>
+
+      <div id="gallery-grid" class="grid grid-cols-1 gap-3.5 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4"></div>
+
+      <div id="gallery-empty" class="hidden rounded-2xl border border-dashed border-white/20 bg-[#131728]/60 p-12 text-center">
+        <p class="font-display text-lg text-amber-100">No matching cards found</p>
+        <p class="mt-1 text-sm text-slate-400">Clear your search or filter to see the deck.</p>
+      </div>
+
+      <!-- Complete Deck Note -->
+      <div class="mt-8 rounded-2xl border border-emerald-400/25 bg-emerald-400/5 p-4 text-xs text-emerald-100/90">
+        <div class="flex flex-wrap items-center gap-2">
+          <i data-lucide="check-circle-2" class="h-4 w-4 text-emerald-300"></i>
+          <strong>Complete 78-Card Deck:</strong>
+          <span>75 cards from your Drive screenshots + 3 supplemented from Labyrinthos web references:</span>
+          <span class="rounded-full border border-violet-400/35 bg-violet-500/15 px-2.5 py-0.5 text-violet-100">Strength (VIII)</span>
+          <span class="rounded-full border border-violet-400/35 bg-violet-500/15 px-2.5 py-0.5 text-violet-100">Death (XIII)</span>
+          <span class="rounded-full border border-orange-400/35 bg-orange-500/15 px-2.5 py-0.5 text-orange-100">VI of Wands</span>
+        </div>
+      </div>
+    </section>
+
+    <!-- VIEW 4: SUIT & RANK GUIDE -->
+    <section id="view-guide" class="hidden animate-in space-y-6">
+      <div>
+        <h2 class="font-display text-xl font-semibold text-amber-100">Suits &amp; Elements</h2>
+        <p class="mt-1 text-xs text-slate-400">Learn these five pillars first — every card blends its Suit's energy with its Number or Court role. Click any suit to jump straight to its flashcards.</p>
+        <div id="guide-suits" class="mt-4 grid grid-cols-1 gap-3.5 sm:grid-cols-2 lg:grid-cols-5"></div>
+      </div>
+
+      <div>
+        <h2 class="font-display text-xl font-semibold text-amber-100">Numbers &amp; Court Archetypes</h2>
+        <p class="mt-1 text-xs text-slate-400">Exact rank meanings captured from your tarot notes.</p>
+        <div id="guide-ranks" class="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3"></div>
+      </div>
+
+      <div id="guide-hebrew-section" class="pt-2">
+        <div class="flex flex-wrap items-end justify-between gap-3">
+          <div>
+            <h2 class="font-display text-xl font-semibold text-amber-100">Hebrew Alphabet &amp; 22 Paths (Major Arcana)</h2>
+            <p class="mt-1 text-xs text-slate-400">Traditional Golden Dawn correspondences linking the 22 Major Arcana to the 22 Hebrew letters (3 Mothers · 7 Doubles · 12 Simples = 22) and the Tree of Life paths 11–32. Follows the standard RWS assignment (Heh = Emperor, Tzaddi = Star). Click any letter to view its card.</p>
+          </div>
+          <div id="hebrew-group-filters" class="flex flex-wrap gap-1.5">
+            <button data-heb-group="All" class="pill-btn active rounded-full border border-white/15 bg-white/5 px-3 py-1 text-[11px] font-medium text-slate-200 transition hover:bg-white/10">All (22)</button>
+            <button data-heb-group="Mother" class="pill-btn rounded-full border border-white/15 bg-white/5 px-3 py-1 text-[11px] font-medium text-slate-200 transition hover:bg-white/10">3 Mothers · Elements</button>
+            <button data-heb-group="Double" class="pill-btn rounded-full border border-white/15 bg-white/5 px-3 py-1 text-[11px] font-medium text-slate-200 transition hover:bg-white/10">7 Doubles · Planets</button>
+            <button data-heb-group="Simple" class="pill-btn rounded-full border border-white/15 bg-white/5 px-3 py-1 text-[11px] font-medium text-slate-200 transition hover:bg-white/10">12 Simples · Zodiac</button>
+          </div>
+        </div>
+        <div id="guide-hebrew" class="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3"></div>
+      </div>
+    </section>
+  </main>
+
+  <!-- CARD DETAIL MODAL -->
+  <div id="detail-modal" class="fixed inset-0 z-50 hidden items-center justify-center bg-black/75 p-4 backdrop-blur-sm" role="dialog" aria-modal="true" aria-labelledby="modal-title">
+    <div class="tarot-frame relative max-h-[90vh] w-full max-w-lg overflow-y-auto rounded-3xl border border-amber-300/45 bg-[#15192d] p-7 shadow-2xl">
+      <button id="modal-close" aria-label="Close modal" class="absolute right-4 top-4 rounded-lg p-1.5 text-slate-400 transition hover:bg-white/10 hover:text-white">
+        <i data-lucide="x" class="h-5 w-5"></i>
+      </button>
+
+      <div class="flex items-center gap-3.5">
+        <div id="modal-emblem" class="flex h-16 w-16 shrink-0 items-center justify-center rounded-2xl border border-amber-400/30 bg-white/5"></div>
+        <div>
+          <p id="modal-meta" class="text-[11px] font-semibold uppercase tracking-widest text-amber-300"></p>
+          <h3 id="modal-title" class="font-display text-2xl font-bold text-amber-50"></h3>
+          <p id="modal-element" class="text-xs text-slate-400"></p>
+        </div>
+      </div>
+
+      <div class="mt-5">
+        <p class="mb-1.5 text-[10px] font-semibold uppercase tracking-widest text-slate-400">Keywords</p>
+        <div id="modal-keywords" class="flex flex-wrap gap-1.5"></div>
+      </div>
+
+      <div class="mt-4">
+        <p class="mb-1 text-[10px] font-semibold uppercase tracking-widest text-slate-400">Description</p>
+        <p id="modal-desc" class="text-sm leading-relaxed text-slate-200"></p>
+      </div>
+
+      <div class="mt-4 grid grid-cols-1 gap-2 rounded-xl border border-white/10 bg-black/25 p-3.5 text-xs sm:grid-cols-2">
+        <div>
+          <span class="block text-[10px] uppercase tracking-wider text-slate-400">Suit / Arcana Theme</span>
+          <span id="modal-suit-theme" class="font-medium text-slate-200"></span>
+        </div>
+        <div>
+          <span class="block text-[10px] uppercase tracking-wider text-slate-400">Rank / Number Theme</span>
+          <span id="modal-rank-theme" class="font-medium text-slate-200"></span>
+        </div>
+      </div>
+
+      <div id="modal-hebrew-box" class="mt-3 hidden rounded-xl border border-amber-300/30 bg-amber-400/[0.06] p-3.5 text-xs">
+        <div class="flex items-start justify-between gap-3">
+          <div>
+            <p class="text-[10px] font-semibold uppercase tracking-widest text-amber-300">Hebrew Letter &amp; Kabbalistic Path</p>
+            <p id="modal-hebrew-title" class="mt-1 font-display text-base font-semibold text-amber-50"></p>
+            <p id="modal-hebrew-meta" class="mt-0.5 text-[11px] text-amber-200/85"></p>
+          </div>
+          <div id="modal-hebrew-glyph" class="font-hebrew flex h-12 w-12 shrink-0 items-center justify-center rounded-xl border border-amber-300/35 bg-[#0b0d17]/70 text-2xl font-bold text-amber-200"></div>
+        </div>
+        <p id="modal-hebrew-teaching" class="mt-2.5 leading-relaxed text-slate-200"></p>
+      </div>
+
+      <div class="mt-5">
+        <p class="mb-2 text-[10px] font-semibold uppercase tracking-widest text-slate-400">Set Mastery Status</p>
+        <div class="grid grid-cols-4 gap-2">
+          <button data-modal-rate="new" class="rounded-lg border border-slate-500/40 bg-slate-500/10 py-1.5 text-[11px] font-medium text-slate-200 hover:bg-slate-500/20">Unseen</button>
+          <button data-modal-rate="review" class="rounded-lg border border-rose-400/40 bg-rose-500/10 py-1.5 text-[11px] font-medium text-rose-200 hover:bg-rose-500/20">Review</button>
+          <button data-modal-rate="learning" class="rounded-lg border border-amber-400/40 bg-amber-500/10 py-1.5 text-[11px] font-medium text-amber-200 hover:bg-amber-500/20">Learning</button>
+          <button data-modal-rate="mastered" class="rounded-lg border border-emerald-400/40 bg-emerald-500/10 py-1.5 text-[11px] font-medium text-emerald-200 hover:bg-emerald-500/20">Mastered</button>
+        </div>
+      </div>
+
+      <div class="mt-5 flex items-center justify-between border-t border-white/10 pt-3.5 text-xs">
+        <a id="modal-source" href="#" target="_blank" rel="noopener noreferrer" class="flex items-center gap-1.5 text-amber-300 hover:underline">
+          <i data-lucide="external-link" class="h-3.5 w-3.5"></i> Open Source Reference
+        </a>
+        <button id="modal-study-btn" class="rounded-lg border border-amber-400/40 bg-amber-400/15 px-3 py-1.5 font-medium text-amber-200 hover:bg-amber-400/25">Study in Flashcards</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- RESET CONFIRM MODAL -->
+  <div id="reset-modal" class="fixed inset-0 z-50 hidden items-center justify-center bg-black/75 p-4 backdrop-blur-sm" role="dialog" aria-modal="true">
+    <div class="w-full max-w-sm rounded-2xl border border-white/15 bg-[#15192d] p-6 text-center shadow-2xl">
+      <h3 class="font-display text-lg font-semibold text-amber-100">Reset Progress?</h3>
+      <p class="mt-2 text-xs leading-relaxed text-slate-300">This will clear your mastery labels (Needs Review, Learning, Mastered) and quiz score back to zero.</p>
+      <div class="mt-5 flex justify-center gap-3">
+        <button id="btn-reset-cancel" class="rounded-xl border border-white/15 px-4 py-2 text-xs font-medium text-slate-300 hover:bg-white/10">Cancel</button>
+        <button id="btn-reset-confirm" class="rounded-xl bg-rose-500 px-4 py-2 text-xs font-semibold text-white hover:bg-rose-400">Reset All</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Toast -->
+  <div id="toast" class="pointer-events-none fixed bottom-5 left-1/2 z-50 -translate-x-1/2 translate-y-4 rounded-full border border-amber-300/40 bg-[#181d36] px-4 py-2 text-xs font-medium text-amber-100 opacity-0 shadow-xl transition-all duration-300"></div>
+
+  <script>
+    // Complete 78-card dataset (75 Drive screenshots + 3 Labyrinthos cards) with Hebrew Alphabet correspondences for Major Arcana
+    const CARDS = [
+      // MAJOR ARCANA (22 of 22)
+      { id:0, name:"The Fool", arcana:"Major Arcana", suit:"Major Arcana", rank:"0", element:"N/A", suitTheme:"Trump Cards, Points on Life's Journey", rankTheme:"N/A", keywords:["Innocence","New Beginnings","Free Spirit"], desc:"Opens the Major Arcana as a blank slate embodying childlike purity and optimism. Signals fresh journeys taken with high energy and trust, even while unaware of potential pitfalls ahead.", img:"IMG_1391.PNG", url:"https://drive.google.com/file/d/17uCBMoG2hjsrnVADFuo94LdWdyh7A0IY/view?usp=drivesdk", hebrew:{"glyph": "א", "name": "Aleph", "meaning": "Ox · Primal Breath", "value": 1, "group": "Mother", "attribution": "Air", "path": 11, "sephiroth": "Keter ↔ Chokmah", "teaching": "The silent breath before speech—pure unmanifest potential powering the Fool's leap into existence."} },
+      { id:1, name:"The Magician", arcana:"Major Arcana", suit:"Major Arcana", rank:"I", element:"N/A", suitTheme:"Trump Cards, Points on Life's Journey", rankTheme:"N/A", keywords:["Willpower","Desire","Creation","Manifestation"], desc:"Embodies focused willpower and turning available resources into reality. Echoes the principle 'as above, so below,' bridging inner intention and outer action to manifest goals.", img:"IMG_1392.PNG", url:"https://drive.google.com/file/d/1zNpNp1PiQ4BDHzLt8zFKdvHNOPfP_sDL/view?usp=drivesdk", hebrew:{"glyph": "ב", "name": "Beth", "meaning": "House · Container", "value": 2, "group": "Double", "attribution": "Mercury", "path": 12, "sephiroth": "Keter ↔ Binah", "teaching": "The dwelling that shapes spirit into form, matching the Magician who arranges the four tools to manifest will."} },
+      { id:2, name:"The High Priestess", arcana:"Major Arcana", suit:"Major Arcana", rank:"II", element:"N/A", suitTheme:"Trump Cards, Points on Life's Journey", rankTheme:"N/A", keywords:["Intuition","Unconscious","Inner Voice"], desc:"Highlights the need to know one's inner world before acting outwardly. Acts as guardian of the subconscious, inviting quiet reflection and intuitive listening.", img:"IMG_1393.PNG", url:"https://drive.google.com/file/d/1ykTBPvybcSVIomq8jZZTao9VzyY22sfD/view?usp=drivesdk", hebrew:{"glyph": "ג", "name": "Gimel", "meaning": "Camel", "value": 3, "group": "Double", "attribution": "Moon", "path": 13, "sephiroth": "Keter ↔ Tiferet", "teaching": "The desert traveler carrying hidden water across the abyss, linking the High Priestess to lunar intuition and memory."} },
+      { id:3, name:"The Empress", arcana:"Major Arcana", suit:"Major Arcana", rank:"III", element:"N/A", suitTheme:"Trump Cards, Points on Life's Journey", rankTheme:"N/A", keywords:["Motherhood","Fertility","Nature"], desc:"Represents feminine, nurturing energy linked to Venus and earth archetypes. Signals abundance, care, growth, and providing for others.", img:"IMG_1394.PNG", url:"https://drive.google.com/file/d/1uY7vvpv_GerEd35N-dkf790DE-iumgsL/view?usp=drivesdk", hebrew:{"glyph": "ד", "name": "Daleth", "meaning": "Door", "value": 4, "group": "Double", "attribution": "Venus", "path": 14, "sephiroth": "Chokmah ↔ Binah", "teaching": "The threshold through which creative spirit enters material life—the Empress as gateway to abundance and birth."} },
+      { id:4, name:"The Emperor", arcana:"Major Arcana", suit:"Major Arcana", rank:"IV", element:"N/A", suitTheme:"Trump Cards, Points on Life's Journey", rankTheme:"N/A", keywords:["Authority","Structure","Control","Fatherhood"], desc:"Counterpart to the Empress, representing stern yet experienced paternal authority. Stands for order, stability, discipline, and reason guiding emotion.", img:"IMG_1395.PNG", url:"https://drive.google.com/file/d/1-wrGJYUPl5FTV3nF8y9xdZj-16tW7By2/view?usp=drivesdk", hebrew:{"glyph": "ה", "name": "Heh", "meaning": "Window", "value": 5, "group": "Simple", "attribution": "Aries", "path": 15, "sephiroth": "Chokmah ↔ Tiferet", "teaching": "The framed opening of sight and perspective; the Emperor establishes order and boundaries so vision can govern."} },
+      { id:5, name:"The Hierophant", arcana:"Major Arcana", suit:"Major Arcana", rank:"V", element:"N/A", suitTheme:"Trump Cards, Points on Life's Journey", rankTheme:"N/A", keywords:["Tradition","Conformity","Morality and Ethics"], desc:"Emphasizes established customs, proven methods, and staying on the conventional path. Can also signify spiritual mentorship, shared values, or formal learning.", img:"IMG_1396.PNG", url:"https://drive.google.com/file/d/1-9aEEJq6WtyeYVC-WgI5EeJHy2WySYgl/view?usp=drivesdk", hebrew:{"glyph": "ו", "name": "Vav", "meaning": "Nail · Hook", "value": 6, "group": "Simple", "attribution": "Taurus", "path": 16, "sephiroth": "Chokmah ↔ Chesed", "teaching": "The fastener meaning 'and' that joins heaven to earth; the Hierophant links initiate to lineage and sacred teaching."} },
+      { id:6, name:"The Lovers", arcana:"Major Arcana", suit:"Major Arcana", rank:"VI", element:"N/A", suitTheme:"Trump Cards, Points on Life's Journey", rankTheme:"N/A", keywords:["Partnerships","Union","Duality","Choice"], desc:"Reflects a trusting, harmonious bond combining physical pull and emotional depth. Also speaks to integrating opposing sides within oneself, like yin and yang.", img:"IMG_1397.PNG", url:"https://drive.google.com/file/d/1YQdgbdT5h5kYdys9E-LHbPhrDa75u_7x/view?usp=drivesdk", hebrew:{"glyph": "ז", "name": "Zayin", "meaning": "Sword", "value": 7, "group": "Simple", "attribution": "Gemini", "path": 17, "sephiroth": "Binah ↔ Tiferet", "teaching": "The dividing blade of discernment and choice, inviting the Lovers to integrate duality into conscious union."} },
+      { id:7, name:"The Chariot", arcana:"Major Arcana", suit:"Major Arcana", rank:"VII", element:"N/A", suitTheme:"Trump Cards, Points on Life's Journey", rankTheme:"N/A", keywords:["Direction","Control","Willpower"], desc:"Victory earned through determination and self-mastery. Calls for taking firm hold of competing forces to steer steadily toward a chosen goal.", img:"IMG_1408.PNG", url:"https://drive.google.com/file/d/1HBaj7sranMXK_cfF2loOqqBpeQEM2ZhR/view?usp=drivesdk", hebrew:{"glyph": "ח", "name": "Cheth", "meaning": "Fence · Enclosure", "value": 8, "group": "Simple", "attribution": "Cancer", "path": 18, "sephiroth": "Binah ↔ Gevurah", "teaching": "A protective boundary that contains force; like the Chariot's armor, discipline harnesses opposing drives into motion."} },
+      { id:8, name:"Strength", arcana:"Major Arcana", suit:"Major Arcana", rank:"VIII", element:"N/A", suitTheme:"Trump Cards, Points on Life's Journey", rankTheme:"N/A", keywords:["Inner Strength","Bravery","Compassion","Focus"], desc:"Represents quiet inner power, courage, and empathy—guiding fierce passions and instincts through patience and gentle control rather than brute force.", img:"Web (Labyrinthos)", url:"https://labyrinthos.co/blogs/tarot-card-meanings-list/strength-meaning-major-arcana-tarot-card-meanings", hebrew:{"glyph": "ט", "name": "Teth", "meaning": "Serpent", "value": 9, "group": "Simple", "attribution": "Leo", "path": 19, "sephiroth": "Chesed ↔ Gevurah", "teaching": "Coiled primal life force guided with patience rather than force—Strength balances fierce instinct with gentle control."} },
+      { id:9, name:"The Hermit", arcana:"Major Arcana", suit:"Major Arcana", rank:"IX", element:"N/A", suitTheme:"Trump Cards, Points on Life's Journey", rankTheme:"N/A", keywords:["Contemplation","Search for Truth","Inner Guidance"], desc:"Marks a retreat from external noise for inward exploration. Suggests that deeper truth emerges through solitude and honest self-reflection.", img:"IMG_1406.PNG", url:"https://drive.google.com/file/d/1Pj5q11bRznLMfxu30TnIUhh1UpYwvjbj/view?usp=drivesdk", hebrew:{"glyph": "י", "name": "Yod", "meaning": "Hand", "value": 10, "group": "Simple", "attribution": "Virgo", "path": 20, "sephiroth": "Chesed ↔ Tiferet", "teaching": "The tiny seed-point of creation and the guiding hand; the Hermit lifts the inner lamp to illuminate the solitary path."} },
+      { id:10, name:"The Wheel of Fortune", arcana:"Major Arcana", suit:"Major Arcana", rank:"X", element:"N/A", suitTheme:"Trump Cards, Points on Life's Journey", rankTheme:"N/A", keywords:["Change","Cycles","Inevitable Fate"], desc:"Points to larger forces beyond personal control governing luck, seasons, and life turns. Reminds that cycles inevitably shift—highs and lows trade places.", img:"IMG_1409.PNG", url:"https://drive.google.com/file/d/1xmWtTzTFyLQq5q1YN-DvTt7JOva5ej07/view?usp=drivesdk", hebrew:{"glyph": "כ", "name": "Kaph", "meaning": "Open Palm", "value": 20, "group": "Double", "attribution": "Jupiter", "path": 21, "sephiroth": "Chesed ↔ Netzach", "teaching": "The cupped hand that grasps and releases, reflecting the Wheel of Fortune's endless rise, turn, and cyclic grace."} },
+      { id:11, name:"Justice", arcana:"Major Arcana", suit:"Major Arcana", rank:"XI", element:"N/A", suitTheme:"Trump Cards, Points on Life's Journey", rankTheme:"N/A", keywords:["Cause and Effect","Clarity","Truth"], desc:"Stands for fairness, honesty, accountability, and karmic balance. Outcomes directly reflect prior choices and actions.", img:"IMG_1410.PNG", url:"https://drive.google.com/file/d/1QqZQf9ss7CFWNwqOSG51YqFsJMO2VaRK/view?usp=drivesdk", hebrew:{"glyph": "ל", "name": "Lamed", "meaning": "Ox-Goad", "value": 30, "group": "Simple", "attribution": "Libra", "path": 22, "sephiroth": "Gevurah ↔ Tiferet", "teaching": "The teaching staff that gently corrects course; Justice calibrates cause and effect back to equilibrium."} },
+      { id:12, name:"The Hanged Man", arcana:"Major Arcana", suit:"Major Arcana", rank:"XII", element:"N/A", suitTheme:"Trump Cards, Points on Life's Journey", rankTheme:"N/A", keywords:["Sacrifice","Release","Martyrdom"], desc:"Depicts willing suspension and calm acceptance of a pause. Teaches that stepping back or letting go can be necessary to gain perspective and advance later.", img:"IMG_1414.PNG", url:"https://drive.google.com/file/d/1aScsd9nuJDMC0TAd50tk8vpq0-3aiOpG/view?usp=drivesdk", hebrew:{"glyph": "מ", "name": "Mem", "meaning": "Water", "value": 40, "group": "Mother", "attribution": "Water", "path": 23, "sephiroth": "Gevurah ↔ Hod", "teaching": "Immersion and dissolution in the primordial sea—the Hanged Man surrenders control so a deeper truth can surface."} },
+      { id:13, name:"Death", arcana:"Major Arcana", suit:"Major Arcana", rank:"XIII", element:"N/A", suitTheme:"Trump Cards, Points on Life's Journey", rankTheme:"N/A", keywords:["End of Cycle","Beginnings","Change","Metamorphosis"], desc:"Rarely literal, this card marks the close of a major life chapter so a new one can begin. Calls for letting go of outdated attachments and embracing necessary transformation.", img:"Web (Labyrinthos)", url:"https://labyrinthos.co/blogs/tarot-card-meanings-list/death-meaning-major-arcana-tarot-card-meanings", hebrew:{"glyph": "נ", "name": "Nun", "meaning": "Fish", "value": 50, "group": "Simple", "attribution": "Scorpio", "path": 24, "sephiroth": "Tiferet ↔ Netzach", "teaching": "The creature swimming through dark waters toward renewal; Death transforms endings into fertile beginnings."} },
+      { id:14, name:"Temperance", arcana:"Major Arcana", suit:"Major Arcana", rank:"XIV", element:"N/A", suitTheme:"Trump Cards, Points on Life's Journey", rankTheme:"N/A", keywords:["The Middle Path","Patience","Finding Meaning"], desc:"Advocates moderation, balance, and steady calm. In dealings with others, points toward adaptability, mediation, and cooperation.", img:"IMG_1413.PNG", url:"https://drive.google.com/file/d/11MDXpqL1nobbIaHvnc0-cvmMc0xwDctb/view?usp=drivesdk", hebrew:{"glyph": "ס", "name": "Samekh", "meaning": "Prop · Support", "value": 60, "group": "Simple", "attribution": "Sagittarius", "path": 25, "sephiroth": "Tiferet ↔ Yesod", "teaching": "The pillar that holds a tent upright; Temperance provides steady alchemy to blend opposites into harmony."} },
+      { id:15, name:"The Devil", arcana:"Major Arcana", suit:"Major Arcana", rank:"XV", element:"N/A", suitTheme:"Trump Cards, Points on Life's Journey", rankTheme:"N/A", keywords:["Excess","Materialism","Playfulness"], desc:"Exposes attachments, fears, and compulsions limiting personal potential. Mirrors the Lovers, except the chains binding the two figures are psychological rather than truly unbreakable.", img:"IMG_1403.PNG", url:"https://drive.google.com/file/d/15xEXEXoNSLmdIIFbEM7R7OkrVoVBzgoD/view?usp=drivesdk", hebrew:{"glyph": "ע", "name": "Ayin", "meaning": "Eye", "value": 70, "group": "Simple", "attribution": "Capricorn", "path": 26, "sephiroth": "Tiferet ↔ Hod", "teaching": "Outer vision fixated on surface appearances; the Devil challenges us to look past material chains and illusion."} },
+      { id:16, name:"The Tower", arcana:"Major Arcana", suit:"Major Arcana", rank:"XVI", element:"N/A", suitTheme:"Trump Cards, Points on Life's Journey", rankTheme:"N/A", keywords:["Sudden Upheaval","Pride","Disaster"], desc:"Signals abrupt collapse of shaky foundations built on pride or false security. Though disruptive, clearing away the rubble reveals resilience and allows wiser rebuilding.", img:"IMG_1404.PNG", url:"https://drive.google.com/file/d/15gdxkb2cLFF2j-3Rn9-Ti1W5Oqin1ZIm/view?usp=drivesdk", hebrew:{"glyph": "פ", "name": "Peh", "meaning": "Mouth", "value": 80, "group": "Double", "attribution": "Mars", "path": 27, "sephiroth": "Netzach ↔ Hod", "teaching": "The sudden utterance that breaks silence—the Tower erupts when pressure builds behind false walls."} },
+      { id:17, name:"The Star", arcana:"Major Arcana", suit:"Major Arcana", rank:"XVII", element:"N/A", suitTheme:"Trump Cards, Points on Life's Journey", rankTheme:"N/A", keywords:["Hope","Faith","Rejuvenation"], desc:"Follows the Tower's upheaval with renewal and quiet optimism. Signals restored confidence in oneself and renewed trust in what lies ahead.", img:"IMG_1405.PNG", url:"https://drive.google.com/file/d/1EDpxSlJLzFdISNARxebSDJc_dWPLRqH5/view?usp=drivesdk", hebrew:{"glyph": "צ", "name": "Tzaddi", "meaning": "Fishhook", "value": 90, "group": "Simple", "attribution": "Aquarius", "path": 28, "sephiroth": "Netzach ↔ Yesod", "teaching": "A hook drawing light down from higher realms; the Star anchors serene hope and inspiration into earthly life."} },
+      { id:18, name:"The Moon", arcana:"Major Arcana", suit:"Major Arcana", rank:"XVIII", element:"N/A", suitTheme:"Trump Cards, Points on Life's Journey", rankTheme:"N/A", keywords:["Unconscious","Illusions","Intuition"], desc:"Rules dreams, instincts, and hidden feelings surfacing in the dark. Cautions that unclear reflections can mislead and make it easy to lose direction.", img:"IMG_1402.PNG", url:"https://drive.google.com/file/d/1nQ5rrwQdOjVbNYHtWQZw4wGqe_D2o9W2/view?usp=drivesdk", hebrew:{"glyph": "ק", "name": "Qoph", "meaning": "Back of Head", "value": 100, "group": "Simple", "attribution": "Pisces", "path": 29, "sephiroth": "Netzach ↔ Malkuth", "teaching": "The unseen depths behind conscious awareness—the Moon illuminates dreams, instincts, and hidden currents."} },
+      { id:19, name:"The Sun", arcana:"Major Arcana", suit:"Major Arcana", rank:"XIX", element:"N/A", suitTheme:"Trump Cards, Points on Life's Journey", rankTheme:"N/A", keywords:["Joy","Success","Celebration","Positivity"], desc:"Represents conscious clarity triumphing over hidden fears and doubts. Signals vitality, optimism, and achievement gained through understanding.", img:"IMG_1401.PNG", url:"https://drive.google.com/file/d/1_nUz6blJ_faXuxxQyVURDROKbhNjyhfU/view?usp=drivesdk", hebrew:{"glyph": "ר", "name": "Resh", "meaning": "Head · Face", "value": 200, "group": "Double", "attribution": "Sun", "path": 30, "sephiroth": "Hod ↔ Yesod", "teaching": "The bright face turned toward daylight; the Sun reveals clarity, vitality, and joyful awakening."} },
+      { id:20, name:"Judgement", arcana:"Major Arcana", suit:"Major Arcana", rank:"XX", element:"N/A", suitTheme:"Trump Cards, Points on Life's Journey", rankTheme:"N/A", keywords:["Reflection","Reckoning","Inner Voice"], desc:"Stands on the threshold of rebirth. Calls for honestly reviewing past choices to awaken into a renewed chapter of life.", img:"IMG_1400.PNG", url:"https://drive.google.com/file/d/1n1gda9L9sXXNS-1GrieR5YVYHYJZOZ0L/view?usp=drivesdk", hebrew:{"glyph": "ש", "name": "Shin", "meaning": "Tooth · Fire", "value": 300, "group": "Mother", "attribution": "Fire", "path": 31, "sephiroth": "Hod ↔ Malkuth", "teaching": "Three-pronged flame that refines and awakens; Judgement burns away illusion in a trumpet-call of rebirth."} },
+      { id:21, name:"The World", arcana:"Major Arcana", suit:"Major Arcana", rank:"XXI", element:"N/A", suitTheme:"Trump Cards, Points on Life's Journey", rankTheme:"N/A", keywords:["Fulfillment","Harmony","Completion"], desc:"Marks unity, enlightenment, and integration of inner and outer life. Celebrates the joyful close of a major cycle and hard-won accomplishment.", img:"IMG_1399.PNG", url:"https://drive.google.com/file/d/1eAYfIcWiuHLCch9CWX53_6D4HhGENmUE/view?usp=drivesdk", hebrew:{"glyph": "ת", "name": "Tav", "meaning": "Mark · Seal", "value": 400, "group": "Double", "attribution": "Saturn", "path": 32, "sephiroth": "Yesod ↔ Malkuth", "teaching": "The closing signature sealing completion—the World finishes the alphabet before looping back to Aleph."} },
+
+      // WANDS (14 of 14)
+      { id:22, name:"Ace of Wands", arcana:"Minor Arcana", suit:"Wands", rank:"1 (Ace)", element:"Fire", suitTheme:"Passion, Desire, Will", rankTheme:"Beginnings, Potential, New Initiatives", keywords:["Creation","Willpower","Desire","Inspiration"], desc:"Captures the initial creative spark and raw motivation of Fire. Signals a torch-like drive of passion and intent pushing a new idea toward reality.", img:"IMG_1419.PNG", url:"https://drive.google.com/file/d/1t7j4qN1eyUHYdZhGfRgfezQNMVIPq5ze/view?usp=drivesdk" },
+      { id:23, name:"II of Wands", arcana:"Minor Arcana", suit:"Wands", rank:"2 (II)", element:"Fire", suitTheme:"Passion, Desire, Will", rankTheme:"Decisions, Balance, Partnership", keywords:["Planning","Making Plans","Discovery"], desc:"Turns raw ambition into structured planning and forward momentum. Suggests surveying available resources to design a concrete next step.", img:"IMG_1420.PNG", url:"https://drive.google.com/file/d/1nHHC9io4GRhX2xDd24FEMOrPlf0C3WUQ/view?usp=drivesdk" },
+      { id:24, name:"III of Wands", arcana:"Minor Arcana", suit:"Wands", rank:"3 (III)", element:"Fire", suitTheme:"Passion, Desire, Will", rankTheme:"Growth, Creativity, Expression", keywords:["Looking Ahead","Expansion","Rapid Growth"], desc:"Moves dreams into active preparation and outward expansion. Shows commitment to pushing past current limits while scanning the horizon for obstacles.", img:"IMG_1421.PNG", url:"https://drive.google.com/file/d/1PipXo5RKxynNXE4cOWzcs_H_Shrrv9Pu/view?usp=drivesdk" },
+      { id:25, name:"IV of Wands", arcana:"Minor Arcana", suit:"Wands", rank:"4 (IV)", element:"Fire", suitTheme:"Passion, Desire, Will", rankTheme:"Stability, Application, Formation", keywords:["Community","Home","Celebration"], desc:"Celebrates peace, harmony, and joyful milestones after sustained effort. Often highlights family gatherings, close groups, and shared stability.", img:"IMG_1423.PNG", url:"https://drive.google.com/file/d/1GV6kvMJpX8wO4xqhq0bUaFf8dmd2Z_73/view?usp=drivesdk" },
+      { id:26, name:"V of Wands", arcana:"Minor Arcana", suit:"Wands", rank:"5 (V)", element:"Fire", suitTheme:"Passion, Desire, Will", rankTheme:"Conflict, Change, Expansion", keywords:["Competition","Conflict","Rivalry"], desc:"Reflects friction and jockeying for dominance among competing sides. Often feels more like chaotic posturing or rivalry than serious, lasting harm.", img:"IMG_1424.PNG", url:"https://drive.google.com/file/d/1Atrx4fRKVIvsL_GcTMeMpj-eXB6iYzdr/view?usp=drivesdk" },
+      { id:27, name:"VI of Wands", arcana:"Minor Arcana", suit:"Wands", rank:"6 (VI)", element:"Fire", suitTheme:"Passion, Desire, Will", rankTheme:"Cooperation, Harmony, Compassion", keywords:["Victory","Success","Public Reward"], desc:"Celebrates hard-won triumph, recognition, and praise following struggle. Encourages savoring earned confidence while staying grounded and avoiding arrogance.", img:"Web (Labyrinthos)", url:"https://labyrinthos.co/blogs/tarot-card-meanings-list/six-of-wands-meaning-tarot-card-meanings" },
+      { id:28, name:"VII of Wands", arcana:"Minor Arcana", suit:"Wands", rank:"7 (VII)", element:"Fire", suitTheme:"Passion, Desire, Will", rankTheme:"Spirituality, Wisdom, Exploration", keywords:["Perseverance","Defensive","Maintaining Control"], desc:"Reminds that victory must still be defended. Highlights holding one's ground against rivals eager to claim a hard-earned position.", img:"IMG_1425.PNG", url:"https://drive.google.com/file/d/1VIQeWBHx8Vn9ELprQmnHWlTYqQI8Zl1u/view?usp=drivesdk" },
+      { id:29, name:"VIII of Wands", arcana:"Minor Arcana", suit:"Wands", rank:"8 (VIII)", element:"Fire", suitTheme:"Passion, Desire, Will", rankTheme:"Action, Change, Regeneration", keywords:["Rapid Action","Movement","Quick Decisions"], desc:"Signals swift momentum and unstoppable progress after struggle. Pairs surging energy with decisive, focused execution.", img:"IMG_1426.PNG", url:"https://drive.google.com/file/d/1txvoBchl4-RgjHYbJ9CBQKIdDnmkgds_/view?usp=drivesdk" },
+      { id:30, name:"IX of Wands", arcana:"Minor Arcana", suit:"Wands", rank:"9 (IX)", element:"Fire", suitTheme:"Passion, Desire, Will", rankTheme:"Fulfillment, Idealism, Inspiration", keywords:["Resilience","Pushing Forward","Last Stretch"], desc:"Depicts endurance near the finish line after long, tiring effort. Fatigue is real, yet only a short push remains to reach the goal.", img:"IMG_1427.PNG", url:"https://drive.google.com/file/d/1qdRExgNux22b6BbVeMWzzfxEp6J6sRqr/view?usp=drivesdk" },
+      { id:31, name:"X of Wands", arcana:"Minor Arcana", suit:"Wands", rank:"10 (X)", element:"Fire", suitTheme:"Passion, Desire, Will", rankTheme:"Completion, Finality, Renewal", keywords:["Accomplishment","Responsibility","Burden"], desc:"Shows hard work bearing fruit, yet leaving the bearer weighed down by excessive self-imposed duties near journey's end.", img:"IMG_1428.PNG", url:"https://drive.google.com/file/d/189ww3u9NJrBGkh2PPeQSfnDo4h_WDM2u/view?usp=drivesdk" },
+      { id:32, name:"Page of Wands", arcana:"Minor Arcana", suit:"Wands", rank:"Page", element:"Fire", suitTheme:"Passion, Desire, Will", rankTheme:"The Child / New Spark", keywords:["Exploration","Excitement","Freedom"], desc:"Heralds fresh creative curiosity and eagerness to experiment with future ideas. Points toward newly discovered self-expression.", img:"IMG_1415.PNG", url:"https://drive.google.com/file/d/1KGPrszZWVhYg7mXppjpw6GSk5vmxT2f4/view?usp=drivesdk" },
+      { id:33, name:"Knight of Wands", arcana:"Minor Arcana", suit:"Wands", rank:"Knight", element:"Fire", suitTheme:"Passion, Desire, Will", rankTheme:"The Messenger / Deliverer of News", keywords:["Action","Adventure","Fearlessness"], desc:"Embodies bold pursuit of a passionate vision. Driven and energetic, though prone to impulsiveness, brashness, or overlooking practical limits.", img:"IMG_1416.PNG", url:"https://drive.google.com/file/d/1FtBTXlYosuMZp1EX0k9oEKWt_O3WVl2L/view?usp=drivesdk" },
+      { id:34, name:"Queen of Wands", arcana:"Minor Arcana", suit:"Wands", rank:"Queen", element:"Fire", suitTheme:"Passion, Desire, Will", rankTheme:"The Keeper / Influencer", keywords:["Courage","Determination","Joy"], desc:"Radiates warm, fiery strength and natural leadership. Inspires others through steady bravery and optimism in tough conditions.", img:"IMG_1417.PNG", url:"https://drive.google.com/file/d/1g761dMhL8m9Nw3jdnHoHtrFiWbOPFG1f/view?usp=drivesdk" },
+      { id:35, name:"King of Wands", arcana:"Minor Arcana", suit:"Wands", rank:"King", element:"Fire", suitTheme:"Passion, Desire, Will", rankTheme:"The Master / Executor", keywords:["Big Picture Leader","Overcoming Challenges"], desc:"Represents visionary leadership backed by fierce drive. Channels passion into turning ambitious goals into reality and rallying others.", img:"IMG_1418.PNG", url:"https://drive.google.com/file/d/1ewGQ_eD3Sqs-nZujQhtlztBVXyP95jAM/view?usp=drivesdk" },
+
+      // CUPS (14 of 14)
+      { id:36, name:"Ace of Cups", arcana:"Minor Arcana", suit:"Cups", rank:"1 (Ace)", element:"Water", suitTheme:"Emotions, Feelings, Relationships", rankTheme:"Beginnings, Potential, New Initiatives", keywords:["New Love","Overflowing Feelings","Creativity"], desc:"Marks an opening of emotional renewal and fulfillment. Emphasizes both offering care openly and receiving it in return.", img:"IMG_1433.PNG", url:"https://drive.google.com/file/d/1I_qofWEZTeWntn5zg7zws5JMMKpTiLfc/view?usp=drivesdk" },
+      { id:37, name:"II of Cups", arcana:"Minor Arcana", suit:"Cups", rank:"2 (II)", element:"Water", suitTheme:"Emotions, Feelings, Relationships", rankTheme:"Decisions, Balance, Partnership", keywords:["Unity","Partnership","Two Become One"], desc:"Signifies balanced partnership rooted in mutual respect and honor. Draws on caduceus symbolism for passion, chemistry, and complementary forces joining.", img:"IMG_1434.PNG", url:"https://drive.google.com/file/d/11juk6LsIBdg3bgJmDKb_H-pZA5DP73Hc/view?usp=drivesdk" },
+      { id:38, name:"III of Cups", arcana:"Minor Arcana", suit:"Cups", rank:"3 (III)", element:"Water", suitTheme:"Emotions, Feelings, Relationships", rankTheme:"Growth, Creativity, Expression", keywords:["Friendship","Community","Happiness"], desc:"Points to lively companionship, warm gatherings, and supportive social ties. Highlights a period rich with shared joy and investing in friends.", img:"IMG_1435.PNG", url:"https://drive.google.com/file/d/17GHQ4THu90k06hG5z6OZrRqPrd0jmBLk/view?usp=drivesdk" },
+      { id:39, name:"IV of Cups", arcana:"Minor Arcana", suit:"Cups", rank:"4 (IV)", element:"Water", suitTheme:"Emotions, Feelings, Relationships", rankTheme:"Stability, Application, Formation", keywords:["Apathy","Contemplation","Disconnectedness"], desc:"Warns that heavy inward brooding can blind someone to new gifts right in front of them, risking detachment despite good intentions.", img:"IMG_1436.PNG", url:"https://drive.google.com/file/d/1GbzeZoIFclCQmHTjPuRmb-_Mb0oiLBtU/view?usp=drivesdk" },
+      { id:40, name:"V of Cups", arcana:"Minor Arcana", suit:"Cups", rank:"5 (V)", element:"Water", suitTheme:"Emotions, Feelings, Relationships", rankTheme:"Conflict, Change, Expansion", keywords:["Loss","Grief","Disappointment"], desc:"Reflects sorrow and regret over setbacks. With three cups spilled and two still standing, reminds that something worthwhile remains to recover.", img:"IMG_1437.PNG", url:"https://drive.google.com/file/d/1-Je0oQBam8--i1eaG0Pu0j0dbxsJeMQM/view?usp=drivesdk" },
+      { id:41, name:"VI of Cups", arcana:"Minor Arcana", suit:"Cups", rank:"6 (VI)", element:"Water", suitTheme:"Emotions, Feelings, Relationships", rankTheme:"Cooperation, Harmony, Compassion", keywords:["Nostalgia","Happy Memories","Reunion"], desc:"Connects past and present through fond recollection and reunion. Cautions against getting so absorbed in nostalgia that the present slips past.", img:"IMG_1438.PNG", url:"https://drive.google.com/file/d/1avCfvkB2czoe38JjQBfogBZi7P6jskoT/view?usp=drivesdk" },
+      { id:42, name:"VII of Cups", arcana:"Minor Arcana", suit:"Cups", rank:"7 (VII)", element:"Water", suitTheme:"Emotions, Feelings, Relationships", rankTheme:"Spirituality, Wisdom, Exploration", keywords:["Choices","Fantasy","Illusion"], desc:"Presents tempting options mixing real promise with hidden pitfalls. Urges discernment so daydreaming or wishful thinking does not invite trouble.", img:"IMG_1439.PNG", url:"https://drive.google.com/file/d/1yhp6sP6ZPmCo2s9j8XA7uUT1Q7R3NGSp/view?usp=drivesdk" },
+      { id:43, name:"VIII of Cups", arcana:"Minor Arcana", suit:"Cups", rank:"8 (VIII)", element:"Water", suitTheme:"Emotions, Feelings, Relationships", rankTheme:"Action, Change, Regeneration", keywords:["Walking Away","Disillusionment","Leaving Behind"], desc:"Captures deliberately stepping away after honest reflection brings disappointment. Carries a bittersweet sense of leaving a former self behind.", img:"IMG_1441.PNG", url:"https://drive.google.com/file/d/1zlgDRSr44ycyGQ1NJJbmNSiCpUJAM-7t/view?usp=drivesdk" },
+      { id:44, name:"IX of Cups", arcana:"Minor Arcana", suit:"Cups", rank:"9 (IX)", element:"Water", suitTheme:"Emotions, Feelings, Relationships", rankTheme:"Fulfillment, Idealism, Inspiration", keywords:["Comfort","Emotional Stability","Luxury"], desc:"Signals deep contentment, ease, and enjoying life's pleasures. Gently warns against complacency or smugness from taking comfort for granted.", img:"IMG_1442.PNG", url:"https://drive.google.com/file/d/1MLl43n58EKZ5mdkFtS8VTNC7J2G6E37B/view?usp=drivesdk" },
+      { id:45, name:"X of Cups", arcana:"Minor Arcana", suit:"Cups", rank:"10 (X)", element:"Water", suitTheme:"Emotions, Feelings, Relationships", rankTheme:"Completion, Finality, Renewal", keywords:["Happiness","Fulfillment","Celebration"], desc:"Represents lasting emotional harmony with family, friends, and community. Celebrates feeling deeply connected and at peace with the world.", img:"IMG_1443.PNG", url:"https://drive.google.com/file/d/1Mw_ZU9S7CqA_pAHPXZfyDFK59X9hZtCu/view?usp=drivesdk" },
+      { id:46, name:"Page of Cups", arcana:"Minor Arcana", suit:"Cups", rank:"Page", element:"Water", suitTheme:"Emotions, Feelings, Relationships", rankTheme:"The Child / New Spark", keywords:["Delightful Surprise","Inner Child","Intuition"], desc:"Brings a welcome emotional surprise or creative nudge. The fish emerging from the cup reflects subconscious messages seeking attention.", img:"IMG_1429.PNG", url:"https://drive.google.com/file/d/19aneiBhNZjiIOeMbV3l34h3-nA6CUzww/view?usp=drivesdk" },
+      { id:47, name:"Knight of Cups", arcana:"Minor Arcana", suit:"Cups", rank:"Knight", element:"Water", suitTheme:"Emotions, Feelings, Relationships", rankTheme:"The Messenger / Deliverer of News", keywords:["Messenger","Romance","Adventure"], desc:"Portrays someone guided by empathy and intuition who acts from the heart. Can announce an invitation or arrival worth celebrating.", img:"IMG_1430.PNG", url:"https://drive.google.com/file/d/17lICMtFKbIXsf0bWqexIZ5t1EMweb5jc/view?usp=drivesdk" },
+      { id:48, name:"Queen of Cups", arcana:"Minor Arcana", suit:"Cups", rank:"Queen", element:"Water", suitTheme:"Emotions, Feelings, Relationships", rankTheme:"The Keeper / Influencer", keywords:["Compassion","Calm","Comfort"], desc:"Highlights a warm, intuitive caretaker who naturally senses others' feelings and responds with steady kindness and generosity.", img:"IMG_1431.PNG", url:"https://drive.google.com/file/d/1vPFuIxZcymXAbwjygMYebnq1pdIAqIR-/view?usp=drivesdk" },
+      { id:49, name:"King of Cups", arcana:"Minor Arcana", suit:"Cups", rank:"King", element:"Water", suitTheme:"Emotions, Feelings, Relationships", rankTheme:"The Master / Executor", keywords:["Compassion","Control","Balance"], desc:"Embodies emotional maturity—deeply feeling yet composed and diplomatic. Knows when emotion helps and when restraint serves better.", img:"IMG_1432.PNG", url:"https://drive.google.com/file/d/1IBnoRwrhY7wfVHNlJGl8B1V9KbYkN7Fx/view?usp=drivesdk" },
+
+      // SWORDS (14 of 14)
+      { id:50, name:"Ace of Swords", arcana:"Minor Arcana", suit:"Swords", rank:"1 (Ace)", element:"Air", suitTheme:"Logic, Ideas, Intellect", rankTheme:"Beginnings, Potential, New Initiatives", keywords:["Victory","Raw Strength","Sharp Mind"], desc:"Signals strong mental clarity and breakthrough potential. Warns that intellect is double-edged—capable of either protecting or cutting harshly for selfish aims.", img:"IMG_1448.PNG", url:"https://drive.google.com/file/d/1qdsIDxbm_w7PaPi2csQumNsi5TjQTuFs/view?usp=drivesdk" },
+      { id:51, name:"II of Swords", arcana:"Minor Arcana", suit:"Swords", rank:"2 (II)", element:"Air", suitTheme:"Logic, Ideas, Intellect", rankTheme:"Decisions, Balance, Partnership", keywords:["Difficult Choices","Stalemate","Indecision"], desc:"Reflects a tense crossroads where options feel evenly matched and choosing one closes the other. Forward movement requires finally taking a stand.", img:"IMG_1449.PNG", url:"https://drive.google.com/file/d/12wWFq8RxFgXpGyZJb6nnFsk-eJWZQj1W/view?usp=drivesdk" },
+      { id:52, name:"III of Swords", arcana:"Minor Arcana", suit:"Swords", rank:"3 (III)", element:"Air", suitTheme:"Logic, Ideas, Intellect", rankTheme:"Growth, Creativity, Expression", keywords:["Heartbreak","Suffering","Grief"], desc:"Marks painful sorrow tied to rejection, isolation, or betrayal. Difficult chapters like this can uncover deeper inner resilience over time.", img:"IMG_1450.PNG", url:"https://drive.google.com/file/d/1MJFjrFmSOUrav_3C8jLXi_bqNK_mRtOZ/view?usp=drivesdk" },
+      { id:53, name:"IV of Swords", arcana:"Minor Arcana", suit:"Swords", rank:"4 (IV)", element:"Air", suitTheme:"Logic, Ideas, Intellect", rankTheme:"Stability, Application, Formation", keywords:["Rest","Restoration","Contemplation"], desc:"Calls for recovery and quiet pause after intense conflict or heartache. Looking inward restores energy before re-engaging with life.", img:"IMG_1452.PNG", url:"https://drive.google.com/file/d/1j869In9wtiQOi_wQaBJ1Zw2JqBEIiGmD/view?usp=drivesdk" },
+      { id:54, name:"V of Swords", arcana:"Minor Arcana", suit:"Swords", rank:"5 (V)", element:"Air", suitTheme:"Logic, Ideas, Intellect", rankTheme:"Conflict, Change, Expansion", keywords:["Unbridled Ambition","Win at All Costs","Sneakiness"], desc:"Depicts winning in a way that breeds resentment and isolation. Disarming opponents harshly may cost future allies.", img:"IMG_1454.PNG", url:"https://drive.google.com/file/d/13lBAJgDQZfBkmKUXjF04QnXfja03GlIT/view?usp=drivesdk" },
+      { id:55, name:"VI of Swords", arcana:"Minor Arcana", suit:"Swords", rank:"6 (VI)", element:"Air", suitTheme:"Logic, Ideas, Intellect", rankTheme:"Cooperation, Harmony, Compassion", keywords:["Transition","Leaving Behind","Moving On"], desc:"Shows a necessary departure prompted by past sorrow. Stepping away from pain leads toward calmer, more promising ground.", img:"IMG_1455.PNG", url:"https://drive.google.com/file/d/1qBjXuIHEWsP1x-Jsxi7UKnV1CI-rS97z/view?usp=drivesdk" },
+      { id:56, name:"VII of Swords", arcana:"Minor Arcana", suit:"Swords", rank:"7 (VII)", element:"Air", suitTheme:"Logic, Ideas, Intellect", rankTheme:"Spirituality, Wisdom, Exploration", keywords:["Deception","Trickery","Turning a Blind Eye"], desc:"Signals dishonesty or cutting corners in pursuit of a goal. Cautions that hidden schemes rarely stay unnoticed for long.", img:"IMG_1458.PNG", url:"https://drive.google.com/file/d/1PGLa5A8ZIPnOeWecJ2lt7qEeebef6LAW/view?usp=drivesdk" },
+      { id:57, name:"VIII of Swords", arcana:"Minor Arcana", suit:"Swords", rank:"8 (VIII)", element:"Air", suitTheme:"Logic, Ideas, Intellect", rankTheme:"Action, Change, Regeneration", keywords:["Imprisonment","Powerlessness","Self-Victimization"], desc:"Portrays feeling bound with no escape, even though much of the limitation comes from self-defeating beliefs and perceived helplessness.", img:"IMG_1459.PNG", url:"https://drive.google.com/file/d/1ZwDXCQMrRffVTZG2xzbbO7pnVuNzdd9D/view?usp=drivesdk" },
+      { id:58, name:"IX of Swords", arcana:"Minor Arcana", suit:"Swords", rank:"9 (IX)", element:"Air", suitTheme:"Logic, Ideas, Intellect", rankTheme:"Fulfillment, Idealism, Inspiration", keywords:["Anxiety","Hopelessness","Nightmares"], desc:"Reflects being trapped in spiraling worry and negative thoughts. Often the fear outweighs actual danger, feeding overthinking and paralysis.", img:"IMG_1460.PNG", url:"https://drive.google.com/file/d/1XUeX9C6_iYSfiqfBBZEIb0IA4zLBEpa4/view?usp=drivesdk" },
+      { id:59, name:"X of Swords", arcana:"Minor Arcana", suit:"Swords", rank:"10 (X)", element:"Air", suitTheme:"Logic, Ideas, Intellect", rankTheme:"Completion, Finality, Renewal", keywords:["Betrayal","Back-Stabbing","Defeat"], desc:"Signals an abrupt, unavoidable blow outside personal control, leaving a stark sense of defeat or being overwhelmed by events.", img:"IMG_1461.PNG", url:"https://drive.google.com/file/d/14mYiXQ38bgaLAsnSic3eDNcmMBkLxSh-/view?usp=drivesdk" },
+      { id:60, name:"Page of Swords", arcana:"Minor Arcana", suit:"Swords", rank:"Page", element:"Air", suitTheme:"Logic, Ideas, Intellect", rankTheme:"The Child / New Spark", keywords:["Curiosity","Restlessness","Mental Energy"], desc:"Represents embarking eagerly on a new intellectual pursuit. Enthusiastic, inquisitive, and keen to discuss emerging plans and ideas.", img:"IMG_1444.PNG", url:"https://drive.google.com/file/d/1updTI3bSIsTHEg1Y4oIUcP6wDpWEm_zP/view?usp=drivesdk" },
+      { id:61, name:"Knight of Swords", arcana:"Minor Arcana", suit:"Swords", rank:"Knight", element:"Air", suitTheme:"Logic, Ideas, Intellect", rankTheme:"The Messenger / Deliverer of News", keywords:["Action","Speed","Ambition"], desc:"Charges forward driven by the force of an idea and intense ambition. Warns against moving so fast that obstacles and consequences go unseen.", img:"IMG_1445.PNG", url:"https://drive.google.com/file/d/18UIvnCng_JKTLVao7nRJfk3i6nnpJjXn/view?usp=drivesdk" },
+      { id:62, name:"Queen of Swords", arcana:"Minor Arcana", suit:"Swords", rank:"Queen", element:"Air", suitTheme:"Logic, Ideas, Intellect", rankTheme:"The Keeper / Influencer", keywords:["Complexity","Perceptive","Clear Mindedness"], desc:"Embodies sharp wit, independence, and analytical clarity. Sometimes perceived as cool or detached, yet deeply capable at organizing complex situations.", img:"IMG_1446.PNG", url:"https://drive.google.com/file/d/1miXrcQJoG7BpzLKf_Qnydk2BOM_2QZdG/view?usp=drivesdk" },
+      { id:63, name:"King of Swords", arcana:"Minor Arcana", suit:"Swords", rank:"King", element:"Air", suitTheme:"Logic, Ideas, Intellect", rankTheme:"The Master / Executor", keywords:["Intellectual","Power","Truth"], desc:"Stands for calm, incorruptible authority guided by reason and truth. Cuts cleanly through deception with disciplined judgment.", img:"IMG_1447.PNG", url:"https://drive.google.com/file/d/13qPSSUDRS7ZMIURUO2Mw-T5STNfmTAS6/view?usp=drivesdk" },
+
+      // PENTACLES (14 of 14)
+      { id:64, name:"Ace of Pentacles", arcana:"Minor Arcana", suit:"Pentacles", rank:"1 (Ace)", element:"Earth", suitTheme:"Earthly, Material, Sensual", rankTheme:"Beginnings, Potential, New Initiatives", keywords:["Opportunity","Prosperity","New Venture"], desc:"Introduces fertile new potential in physical, practical, and financial life. Signals fresh ground for lasting growth and abundance.", img:"IMG_1485.PNG", url:"https://drive.google.com/file/d/1gpCBK1v7ZuwfK9FG1sMYuJ-BuWkyOVvj/view?usp=drivesdk" },
+      { id:65, name:"II of Pentacles", arcana:"Minor Arcana", suit:"Pentacles", rank:"2 (II)", element:"Earth", suitTheme:"Earthly, Material, Sensual", rankTheme:"Decisions, Balance, Partnership", keywords:["Balance","Priorities","Adapting to Change"], desc:"Captures juggling shifting priorities amid ongoing change. Highlights resilience in managing competing demands at once.", img:"IMG_1467.PNG", url:"https://drive.google.com/file/d/16EU5ceBUx6X3c0xkaSm-ojVDYweYj57i/view?usp=drivesdk" },
+      { id:66, name:"III of Pentacles", arcana:"Minor Arcana", suit:"Pentacles", rank:"3 (III)", element:"Earth", suitTheme:"Earthly, Material, Sensual", rankTheme:"Growth, Creativity, Expression", keywords:["Teamwork","Collaboration","Building"], desc:"Shows people with different skills combining efforts toward a shared build. Cooperation accelerates tangible progress.", img:"IMG_1468.PNG", url:"https://drive.google.com/file/d/1sl4QHBwYmvE93NR5m4B4ePZihwZABv6E/view?usp=drivesdk" },
+      { id:67, name:"IV of Pentacles", arcana:"Minor Arcana", suit:"Pentacles", rank:"4 (IV)", element:"Earth", suitTheme:"Earthly, Material, Sensual", rankTheme:"Stability, Application, Formation", keywords:["Conservation","Security","Frugality"], desc:"Reflects holding tightly onto accumulated wealth for security. Caution is helpful, yet holding too tightly risks stinginess.", img:"IMG_1489.PNG", url:"https://drive.google.com/file/d/1XfVVaWK2GObJdw_7Me_iMfPOKnGOWAMt/view?usp=drivesdk" },
+      { id:68, name:"V of Pentacles", arcana:"Minor Arcana", suit:"Pentacles", rank:"5 (V)", element:"Earth", suitTheme:"Earthly, Material, Sensual", rankTheme:"Conflict, Change, Expansion", keywords:["Need","Poverty","Insecurity"], desc:"Highlights hardship, scarcity, or strained finances. Also points out that help exists nearby if one looks up and accepts it.", img:"IMG_1472.PNG", url:"https://drive.google.com/file/d/1uMMpCMXAUAKB3eIMGMjF3zAM7ijnRWO1/view?usp=drivesdk" },
+      { id:69, name:"VI of Pentacles", arcana:"Minor Arcana", suit:"Pentacles", rank:"6 (VI)", element:"Earth", suitTheme:"Earthly, Material, Sensual", rankTheme:"Cooperation, Harmony, Compassion", keywords:["Charity","Generosity","Sharing"], desc:"Emphasizes empathy and sharing earned abundance with others, recognizing that fortune and advantage can shift at any time.", img:"IMG_1490.PNG", url:"https://drive.google.com/file/d/1Yec_3ZuoYUb-UgcTxJRtjb01YHTRPrUt/view?usp=drivesdk" },
+      { id:70, name:"VII of Pentacles", arcana:"Minor Arcana", suit:"Pentacles", rank:"7 (VII)", element:"Earth", suitTheme:"Earthly, Material, Sensual", rankTheme:"Spirituality, Wisdom, Exploration", keywords:["Hard Work","Perseverance","Diligence"], desc:"Shows long effort nearing harvest time. Still calls for patience and steady focus before reaping the full payoff.", img:"IMG_1492.PNG", url:"https://drive.google.com/file/d/1rLD1MkCPqeaTO_57mLK9zdyOIPXopXK4/view?usp=drivesdk" },
+      { id:71, name:"VIII of Pentacles", arcana:"Minor Arcana", suit:"Pentacles", rank:"8 (VIII)", element:"Earth", suitTheme:"Earthly, Material, Sensual", rankTheme:"Action, Change, Regeneration", keywords:["Education","Apprenticeship","Achievement"], desc:"Underscores dedicated practice, learning, and skill-building to improve one's craft and long-term circumstances.", img:"IMG_1495.PNG", url:"https://drive.google.com/file/d/1A1eBxgy8M9D1tTi_5TFl_CcAJ8ZwCbpL/view?usp=drivesdk" },
+      { id:72, name:"IX of Pentacles", arcana:"Minor Arcana", suit:"Pentacles", rank:"9 (IX)", element:"Earth", suitTheme:"Earthly, Material, Sensual", rankTheme:"Fulfillment, Idealism, Inspiration", keywords:["Fruits of Labor","Independence","Rewards"], desc:"Celebrates comfort, self-sufficiency, and lasting satisfaction earned through intelligence, discipline, and sustained effort.", img:"IMG_1496.PNG", url:"https://drive.google.com/file/d/1YYvG5wzd_ARW-jFoR8nS0e1lOQzAS1fm/view?usp=drivesdk" },
+      { id:73, name:"X of Pentacles", arcana:"Minor Arcana", suit:"Pentacles", rank:"10 (X)", element:"Earth", suitTheme:"Earthly, Material, Sensual", rankTheme:"Completion, Finality, Renewal", keywords:["Legacy","Inheritance","Culmination"], desc:"Represents the joyful peak of long-term material and personal effort—enduring fulfillment at the close of a broad life cycle.", img:"IMG_1498.PNG", url:"https://drive.google.com/file/d/1W5iGEms5ndA8sUdjPS1d0bVtCBz7i4xh/view?usp=drivesdk" },
+      { id:74, name:"Page of Pentacles", arcana:"Minor Arcana", suit:"Pentacles", rank:"Page", element:"Earth", suitTheme:"Earthly, Material, Sensual", rankTheme:"The Child / New Spark", keywords:["Dreams","Desire","New Opportunity"], desc:"Signals standing at the start of a promising practical venture. Brings eager energy aimed at tangible, earthly success.", img:"IMG_1462.PNG", url:"https://drive.google.com/file/d/1ZHTbG1-i7UM1082o-UWxnQOX_zz6NoZ5/view?usp=drivesdk" },
+      { id:75, name:"Knight of Pentacles", arcana:"Minor Arcana", suit:"Pentacles", rank:"Knight", element:"Earth", suitTheme:"Earthly, Material, Sensual", rankTheme:"The Messenger / Deliverer of News", keywords:["Efficiency","Hard Work","Routine"], desc:"Embodies relentless diligence and methodical execution. Sticks with repetitive, demanding tasks without quitting until done.", img:"IMG_1463.PNG", url:"https://drive.google.com/file/d/1OrxsJe-k72Yj2OUOkB-6f0If00wfAp-o/view?usp=drivesdk" },
+      { id:76, name:"Queen of Pentacles", arcana:"Minor Arcana", suit:"Pentacles", rank:"Queen", element:"Earth", suitTheme:"Earthly, Material, Sensual", rankTheme:"The Keeper / Influencer", keywords:["Practicality","Creature Comforts","Financial Security"], desc:"Portrays a grounded, nurturing provider who brings warmth and care through home, comfort, and practical devotion.", img:"IMG_1464.PNG", url:"https://drive.google.com/file/d/1DZ4-JDp8IaeEgJojCoRZVUQObz9cdddF/view?usp=drivesdk" },
+      { id:77, name:"King of Pentacles", arcana:"Minor Arcana", suit:"Pentacles", rank:"King", element:"Earth", suitTheme:"Earthly, Material, Sensual", rankTheme:"The Master / Executor", keywords:["Abundance","Power","Security"], desc:"Reflects financial mastery, stability, and worldly accomplishment—paired with a generous desire to provide and share wealth.", img:"IMG_1465.PNG", url:"https://drive.google.com/file/d/1UBmy5y1FUNm2-ywMNuNeWTKvUFLYk6y6/view?usp=drivesdk" }
+    ];
+
+    const SUIT_GUIDE = [
+      { suit:"Major Arcana", element:"Arcana", count:"22 / 22", theme:"Trump Cards, Points on Life's Journey", accent:"text-violet-300", border:"border-violet-400/35", bg:"bg-violet-500/10" },
+      { suit:"Wands", element:"Fire", count:"14 / 14", theme:"Passion, Desire, Will", accent:"text-orange-300", border:"border-orange-400/35", bg:"bg-orange-500/10" },
+      { suit:"Cups", element:"Water", count:"14 / 14", theme:"Emotions, Feelings, Relationships", accent:"text-sky-300", border:"border-sky-400/35", bg:"bg-sky-500/10" },
+      { suit:"Swords", element:"Air", count:"14 / 14", theme:"Logic, Ideas, Intellect", accent:"text-slate-200", border:"border-slate-300/35", bg:"bg-slate-400/10" },
+      { suit:"Pentacles", element:"Earth", count:"14 / 14", theme:"Earthly, Material, Sensual", accent:"text-emerald-300", border:"border-emerald-400/35", bg:"bg-emerald-500/10" }
+    ];
+
+    const RANK_GUIDE = [
+      { rank:"Aces (1)", theme:"Beginnings, Potential, New Initiatives" },
+      { rank:"Twos (2)", theme:"Decisions, Balance, Partnership" },
+      { rank:"Threes (3)", theme:"Growth, Creativity, Expression" },
+      { rank:"Fours (4)", theme:"Stability, Application, Formation" },
+      { rank:"Fives (5)", theme:"Conflict, Change, Expansion" },
+      { rank:"Sixes (6)", theme:"Cooperation, Harmony, Compassion" },
+      { rank:"Sevens (7)", theme:"Spirituality, Wisdom, Exploration" },
+      { rank:"Eights (8)", theme:"Action, Change, Regeneration" },
+      { rank:"Nines (9)", theme:"Fulfillment, Idealism, Inspiration" },
+      { rank:"Tens (10)", theme:"Completion, Finality, Renewal" },
+      { rank:"Pages", theme:"The Child / New Spark — holds the suit's fresh energy" },
+      { rank:"Knights", theme:"The Messenger / Deliverer of News — carries the suit outward into the world" },
+      { rank:"Queens", theme:"The Keeper / Influencer — masters the suit's energy inwardly and shares it subtly" },
+      { rank:"Kings", theme:"The Master / Executor — commands the suit's power and puts it into action" }
+    ];
+
+    const SUIT_STYLES = {
+      "Major Arcana": {
+        text: "text-violet-200", badge: "border-violet-400/40 bg-violet-500/15 text-violet-200",
+        ring: "border-violet-400/40 bg-violet-500/10 text-violet-300",
+        cardBg: "bg-[radial-gradient(circle_at_50%_20%,rgba(167,139,250,0.22),rgba(21,25,45,0.96)_72%)]"
+      },
+      "Wands": {
+        text: "text-orange-200", badge: "border-orange-400/40 bg-orange-500/15 text-orange-200",
+        ring: "border-orange-400/40 bg-orange-500/10 text-orange-300",
+        cardBg: "bg-[radial-gradient(circle_at_50%_20%,rgba(249,115,22,0.22),rgba(21,25,45,0.96)_72%)]"
+      },
+      "Cups": {
+        text: "text-sky-200", badge: "border-sky-400/40 bg-sky-500/15 text-sky-200",
+        ring: "border-sky-400/40 bg-sky-500/10 text-sky-300",
+        cardBg: "bg-[radial-gradient(circle_at_50%_20%,rgba(56,189,248,0.22),rgba(21,25,45,0.96)_72%)]"
+      },
+      "Swords": {
+        text: "text-slate-200", badge: "border-slate-300/40 bg-slate-400/15 text-slate-200",
+        ring: "border-slate-300/40 bg-slate-400/10 text-slate-200",
+        cardBg: "bg-[radial-gradient(circle_at_50%_20%,rgba(148,163,184,0.22),rgba(21,25,45,0.96)_72%)]"
+      },
+      "Pentacles": {
+        text: "text-emerald-200", badge: "border-emerald-400/40 bg-emerald-500/15 text-emerald-200",
+        ring: "border-emerald-400/40 bg-emerald-500/10 text-emerald-300",
+        cardBg: "bg-[radial-gradient(circle_at_50%_20%,rgba(52,211,153,0.22),rgba(21,25,45,0.96)_72%)]"
+      }
+    };
+
+    const STATUS_META = {
+      new: { label: "Unseen", cls: "bg-slate-600/30 text-slate-300 border border-slate-500/30", dot: "bg-slate-500" },
+      review: { label: "Needs Review", cls: "bg-rose-500/20 text-rose-200 border border-rose-400/35", dot: "bg-rose-400" },
+      learning: { label: "Learning", cls: "bg-amber-500/20 text-amber-200 border border-amber-400/35", dot: "bg-amber-400" },
+      mastered: { label: "Mastered", cls: "bg-emerald-500/20 text-emerald-200 border border-emerald-400/35", dot: "bg-emerald-400" }
+    };
+
+    // Inline crisp SVG sigils per suit
+    function getSuitSVG(suit, sizeClass = "w-14 h-14") {
+      if (suit === "Major Arcana") {
+        return `<svg class="${sizeClass}" viewBox="0 0 64 64" fill="none" stroke="currentColor" stroke-width="2">
+          <circle cx="32" cy="32" r="22" stroke-dasharray="3 3" opacity="0.65"/>
+          <path d="M32 8L37 27L56 32L37 37L32 56L27 37L8 32L27 27L32 8Z" fill="currentColor" fill-opacity="0.16"/>
+          <circle cx="32" cy="32" r="4" fill="currentColor"/>
+        </svg>`;
+      }
+      if (suit === "Wands") {
+        return `<svg class="${sizeClass}" viewBox="0 0 64 64" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round">
+          <path d="M18 50L46 14"/>
+          <path d="M39 14C44 9 50 11 49 18C47 22 41 21 39 14Z" fill="currentColor" fill-opacity="0.22"/>
+          <path d="M24 38L20 34M34 26L30 22M30 34L35 37"/>
+        </svg>`;
+      }
+      if (suit === "Cups") {
+        return `<svg class="${sizeClass}" viewBox="0 0 64 64" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M18 16H46L43 31C42 36 37 40 32 40C27 40 22 36 21 31L18 16Z" fill="currentColor" fill-opacity="0.18"/>
+          <path d="M32 40V52M23 52H41"/>
+          <path d="M22 22C26 24 30 20 34 22C38 24 40 22 42 21" opacity="0.8"/>
+        </svg>`;
+      }
+      if (suit === "Swords") {
+        return `<svg class="${sizeClass}" viewBox="0 0 64 64" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M32 10L37 22L35 42H29L27 22L32 10Z" fill="currentColor" fill-opacity="0.18"/>
+          <path d="M20 42H44"/>
+          <path d="M32 42V54M28 54H36"/>
+          <path d="M32 10V42" opacity="0.6"/>
+        </svg>`;
+      }
+      // Pentacles
+      return `<svg class="${sizeClass}" viewBox="0 0 64 64" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linejoin="round">
+        <circle cx="32" cy="32" r="22" fill="currentColor" fill-opacity="0.14"/>
+        <path d="M32 13L38 47L16 26H48L26 47L32 13Z"/>
+      </svg>`;
+    }
+
+    // State
+    const STORAGE_KEY = "arcana_recall_progress_v1";
+    let progress = {}; // { [cardId]: 'new' | 'review' | 'learning' | 'mastered' }
+    let activeTab = "flashcards";
+    let filterSuit = "All";
+    let filterStatus = "all";
+    let searchQuery = "";
+    let isShuffled = false;
+    let shuffleOrder = CARDS.map(c => c.id);
+    let currentIndex = 0;
+    let isFlipped = false;
+    let modalCardId = null;
+
+    // Quiz state
+    let quizScore = 0;
+    let quizTotal = 0;
+    let quizStreak = 0;
+    let quizAnswered = false;
+    let currentQuestion = null;
+
+    function loadProgress() {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY);
+        if (raw) progress = JSON.parse(raw) || {};
+      } catch (e) {
+        progress = {};
+      }
+    }
+
+    function saveProgress() {
+      try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(progress));
+      } catch (e) {
+        // Ignore storage errors in restricted environments
+      }
+    }
+
+    function getStatus(id) {
+      return progress[id] || "new";
+    }
+
+    function showToast(msg) {
+      const el = document.getElementById("toast");
+      el.textContent = msg;
+      el.classList.remove("opacity-0", "translate-y-4");
+      el.classList.add("opacity-100", "translate-y-0");
+      clearTimeout(window._toastTimer);
+      window._toastTimer = setTimeout(() => {
+        el.classList.add("opacity-0", "translate-y-4");
+        el.classList.remove("opacity-100", "translate-y-0");
+      }, 1800);
+    }
+
+    function getFilteredCards() {
+      const sourceList = isShuffled
+        ? shuffleOrder.map(id => CARDS.find(c => c.id === id)).filter(Boolean)
+        : CARDS;
+      const q = searchQuery.trim().toLowerCase();
+      return sourceList.filter(card => {
+        const suitOk = filterSuit === "All" || card.suit === filterSuit;
+        const statusOk = filterStatus === "all" || getStatus(card.id) === filterStatus;
+        const queryOk = !q ||
+          card.name.toLowerCase().includes(q) ||
+          card.keywords.some(k => k.toLowerCase().includes(q)) ||
+          card.desc.toLowerCase().includes(q) ||
+          card.suit.toLowerCase().includes(q) ||
+          card.element.toLowerCase().includes(q);
+        return suitOk && statusOk && queryOk;
+      });
+    }
+
+    function updateMasteryBar() {
+      const mastered = CARDS.filter(c => getStatus(c.id) === "mastered").length;
+      const pct = Math.round((mastered / CARDS.length) * 100);
+      document.getElementById("mastery-bar-fill").style.width = `${pct}%`;
+      document.getElementById("mastery-summary-text").textContent = `${mastered} / ${CARDS.length} (${pct}%)`;
+    }
+
+    function renderFlashcard() {
+      const list = getFilteredCards();
+      const emptyEl = document.getElementById("flashcard-empty");
+      const stageEl = document.getElementById("flashcard-stage");
+
+      if (list.length === 0) {
+        emptyEl.classList.remove("hidden");
+        stageEl.classList.add("hidden");
+        return;
+      }
+      emptyEl.classList.add("hidden");
+      stageEl.classList.remove("hidden");
+
+      if (currentIndex >= list.length) currentIndex = 0;
+      if (currentIndex < 0) currentIndex = list.length - 1;
+
+      const card = list[currentIndex];
+      const st = SUIT_STYLES[card.suit];
+      const sm = STATUS_META[getStatus(card.id)];
+
+      document.getElementById("fc-counter").textContent = `Card ${currentIndex + 1} of ${list.length}`;
+
+      // Front face styling
+      const front = document.getElementById("fc-front");
+      front.className = `card-face card-front tarot-frame flex h-full w-full flex-col items-center justify-between border border-amber-300/40 p-6 text-center shadow-2xl ${st.cardBg}`;
+
+      const suitBadge = document.getElementById("fc-front-suit");
+      suitBadge.className = `rounded-full border px-2.5 py-0.5 ${st.badge}`;
+      suitBadge.textContent = card.suit;
+
+      const statusBadge = document.getElementById("fc-front-status");
+      statusBadge.className = `rounded-full px-2.5 py-0.5 text-[10px] font-semibold uppercase ${sm.cls}`;
+      statusBadge.textContent = sm.label;
+
+      const emblem = document.getElementById("fc-front-emblem");
+      emblem.className = `mb-3 flex h-20 w-20 items-center justify-center rounded-full border shadow-inner ${st.ring}`;
+      emblem.innerHTML = getSuitSVG(card.suit, "h-12 w-12");
+
+      document.getElementById("fc-front-numeral").textContent = card.rank;
+      document.getElementById("fc-front-title").textContent = card.name;
+      document.getElementById("fc-front-element").textContent = card.element === "N/A" ? "Major Arcana Trump" : `Element: ${card.element}`;
+
+      const hintEl = document.getElementById("fc-front-hint");
+      const showHint = document.getElementById("toggle-hint").checked;
+      hintEl.textContent = card.hebrew
+        ? `Hint: ${card.keywords[0]} · ${card.hebrew.glyph} ${card.hebrew.name} (${card.hebrew.value})`
+        : `Hint: ${card.keywords[0]}`;
+      hintEl.classList.toggle("hidden", !showHint);
+
+      // Back face (definition only — card name stays strictly on the front)
+      document.getElementById("fc-back-meta").textContent = card.hebrew
+        ? `Major Arcana · ${card.rank} · Path ${card.hebrew.path}`
+        : `${card.suit} · ${card.rank}`;
+      const elBadge = document.getElementById("fc-back-element-badge");
+      elBadge.className = `rounded-full border px-2.5 py-0.5 text-[11px] font-medium ${st.badge}`;
+      if (card.hebrew) {
+        elBadge.innerHTML = `<span class="font-hebrew text-sm leading-none mr-1">${card.hebrew.glyph}</span>${card.hebrew.name}`;
+      } else {
+        elBadge.textContent = card.element === "N/A" ? "Arcana" : card.element;
+      }
+
+      document.getElementById("fc-back-keywords").innerHTML = card.keywords
+        .map(k => `<span class="rounded-full border border-amber-300/30 bg-amber-300/10 px-2.5 py-0.5 text-xs font-medium text-amber-100">${k}</span>`)
+        .join("");
+
+      document.getElementById("fc-back-desc").textContent = card.desc;
+      if (card.hebrew) {
+        document.getElementById("fc-back-slot1-label").textContent = `Hebrew (${card.hebrew.group} · ${card.hebrew.value})`;
+        document.getElementById("fc-back-suit-theme").textContent = `${card.hebrew.name} — ${card.hebrew.meaning}`;
+        document.getElementById("fc-back-slot2-label").textContent = `Path ${card.hebrew.path} · ${card.hebrew.attribution}`;
+        document.getElementById("fc-back-rank-theme").textContent = card.hebrew.sephiroth;
+      } else {
+        document.getElementById("fc-back-slot1-label").textContent = "Suit Theme";
+        document.getElementById("fc-back-suit-theme").textContent = card.suitTheme;
+        document.getElementById("fc-back-slot2-label").textContent = "Rank Theme";
+        document.getElementById("fc-back-rank-theme").textContent = card.rankTheme;
+      }
+      document.getElementById("fc-back-source").href = card.url;
+
+      document.getElementById("fc-inner").classList.toggle("is-flipped", isFlipped);
+    }
+
+    function setCardRating(cardId, rating, advance = false) {
+      progress[cardId] = rating;
+      saveProgress();
+      updateMasteryBar();
+      const label = STATUS_META[rating].label;
+      showToast(`Marked as ${label}`);
+      if (advance) {
+        isFlipped = false;
+        const list = getFilteredCards();
+        if (list.length > 0) {
+          currentIndex = (currentIndex + 1) % list.length;
+        }
+      }
+      renderFlashcard();
+      if (activeTab === "gallery") renderGallery();
+    }
+
+    function renderGallery() {
+      const list = getFilteredCards();
+      const grid = document.getElementById("gallery-grid");
+      const empty = document.getElementById("gallery-empty");
+      document.getElementById("gallery-count").textContent = `Showing ${list.length} of ${CARDS.length} cards`;
+
+      if (list.length === 0) {
+        grid.innerHTML = "";
+        empty.classList.remove("hidden");
+        return;
+      }
+      empty.classList.add("hidden");
+
+      grid.innerHTML = list.map(card => {
+        const st = SUIT_STYLES[card.suit];
+        const sm = STATUS_META[getStatus(card.id)];
+        return `
+          <button data-card-id="${card.id}" class="mini-card flex flex-col justify-between rounded-2xl border border-white/10 p-4 text-left hover:border-amber-300/50 ${st.cardBg}">
+            <div class="flex w-full items-start justify-between gap-2">
+              <div class="flex h-10 w-10 items-center justify-center rounded-xl border ${st.ring}">
+                ${getSuitSVG(card.suit, "h-6 w-6")}
+              </div>
+              <span class="flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-medium ${sm.cls}">
+                <span class="h-1.5 w-1.5 rounded-full ${sm.dot}"></span>${sm.label}
+              </span>
+            </div>
+            <div class="mt-3">
+              <div class="flex items-center justify-between gap-2">
+                <p class="text-[10px] font-semibold uppercase tracking-widest ${st.text}">${card.suit} · ${card.rank}</p>
+                ${card.hebrew ? `<span class="rounded border border-amber-300/30 bg-amber-300/10 px-1.5 py-0.5 text-[10px] font-medium text-amber-200" title="${card.hebrew.name} (${card.hebrew.meaning})"><span class="font-hebrew text-xs">${card.hebrew.glyph}</span> ${card.hebrew.name}</span>` : ""}
+              </div>
+              <h3 class="font-display mt-0.5 text-base font-semibold text-amber-50">${card.name}</h3>
+              <p class="mt-1.5 line-clamp-2 text-[11px] leading-relaxed text-slate-300/90">${card.keywords.join(" · ")}</p>
+            </div>
+          </button>
+        `;
+      }).join("");
+
+      grid.querySelectorAll("[data-card-id]").forEach(btn => {
+        btn.addEventListener("click", () => openModal(Number(btn.dataset.cardId)));
+      });
+    }
+
+    function openModal(id) {
+      const card = CARDS.find(c => c.id === id);
+      if (!card) return;
+      modalCardId = id;
+      const st = SUIT_STYLES[card.suit];
+
+      const emb = document.getElementById("modal-emblem");
+      emb.className = `flex h-16 w-16 shrink-0 items-center justify-center rounded-2xl border ${st.ring}`;
+      emb.innerHTML = getSuitSVG(card.suit, "h-10 w-10");
+
+      document.getElementById("modal-meta").textContent = `${card.suit} · ${card.rank}`;
+      document.getElementById("modal-title").textContent = card.name;
+      document.getElementById("modal-element").textContent = card.element === "N/A" ? "Major Arcana Trump Card" : `Element: ${card.element}`;
+      document.getElementById("modal-keywords").innerHTML = card.keywords
+        .map(k => `<span class="rounded-full border border-amber-300/30 bg-amber-300/10 px-2.5 py-0.5 text-xs font-medium text-amber-100">${k}</span>`)
+        .join("");
+      document.getElementById("modal-desc").textContent = card.desc;
+      document.getElementById("modal-suit-theme").textContent = card.suitTheme;
+      document.getElementById("modal-rank-theme").textContent = card.rankTheme;
+      const hebBox = document.getElementById("modal-hebrew-box");
+      if (card.hebrew) {
+        hebBox.classList.remove("hidden");
+        document.getElementById("modal-hebrew-title").textContent = `${card.hebrew.name} — ${card.hebrew.meaning}`;
+        document.getElementById("modal-hebrew-meta").textContent = `${card.hebrew.group} Letter · Gematria ${card.hebrew.value} · ${card.hebrew.attribution} · Path ${card.hebrew.path} (${card.hebrew.sephiroth})`;
+        document.getElementById("modal-hebrew-glyph").textContent = card.hebrew.glyph;
+        document.getElementById("modal-hebrew-teaching").textContent = card.hebrew.teaching;
+      } else {
+        hebBox.classList.add("hidden");
+      }
+      document.getElementById("modal-source").href = card.url;
+
+      const modal = document.getElementById("detail-modal");
+      modal.classList.remove("hidden");
+      modal.classList.add("flex");
+      if (window.lucide) lucide.createIcons();
+    }
+
+    function closeModal() {
+      const modal = document.getElementById("detail-modal");
+      modal.classList.add("hidden");
+      modal.classList.remove("flex");
+    }
+
+    function renderGuide() {
+      document.getElementById("guide-suits").innerHTML = SUIT_GUIDE.map(s => `
+        <button data-guide-suit="${s.suit}" class="flex flex-col items-start rounded-2xl border p-4 text-left transition hover:-translate-y-1 hover:border-amber-300/60 ${s.border} ${s.bg}">
+          <div class="flex w-full items-center justify-between">
+            <span class="${s.accent}">${getSuitSVG(s.suit, "h-8 w-8")}</span>
+            <span class="rounded-full border border-white/15 px-2 py-0.5 text-[10px] font-semibold text-slate-200">${s.count}</span>
+          </div>
+          <h3 class="font-display mt-3 text-base font-semibold text-amber-50">${s.suit}</h3>
+          <p class="text-[11px] font-medium uppercase tracking-wider ${s.accent}">${s.element}</p>
+          <p class="mt-2 text-xs leading-relaxed text-slate-300">${s.theme}</p>
+          <span class="mt-3 text-[11px] font-medium text-amber-200/90">Study suit →</span>
+        </button>
+      `).join("");
+
+      document.querySelectorAll("[data-guide-suit]").forEach(btn => {
+        btn.addEventListener("click", () => {
+          filterSuit = btn.dataset.guideSuit;
+          filterStatus = "all";
+          document.getElementById("status-filter").value = "all";
+          syncSuitPills();
+          currentIndex = 0;
+          isFlipped = false;
+          switchTab("flashcards");
+        });
+      });
+
+      document.getElementById("guide-ranks").innerHTML = RANK_GUIDE.map(r => `
+        <div class="rounded-xl border border-white/10 bg-[#131728]/90 p-3.5">
+          <p class="font-display text-sm font-semibold text-amber-200">${r.rank}</p>
+          <p class="mt-1 text-xs leading-relaxed text-slate-300">${r.theme}</p>
+        </div>
+      `).join("");
+
+      renderHebrewGuide("All");
+    }
+
+    function renderHebrewGuide(groupFilter = "All") {
+      const container = document.getElementById("guide-hebrew");
+      if (!container) return;
+      const majors = CARDS.filter(c => c.hebrew && (groupFilter === "All" || c.hebrew.group === groupFilter));
+      const groupBadge = {
+        Mother: "border-sky-400/35 bg-sky-500/10 text-sky-200",
+        Double: "border-amber-400/35 bg-amber-500/10 text-amber-200",
+        Simple: "border-violet-400/35 bg-violet-500/10 text-violet-200"
+      };
+      container.innerHTML = majors.map(c => {
+        const h = c.hebrew;
+        return `
+          <button data-heb-card="${c.id}" class="flex flex-col justify-between rounded-xl border border-white/10 bg-[#131728]/90 p-4 text-left transition hover:-translate-y-0.5 hover:border-amber-300/50">
+            <div class="flex w-full items-start justify-between gap-3">
+              <div>
+                <div class="flex flex-wrap items-center gap-1.5">
+                  <span class="rounded-full border px-2 py-0.5 text-[10px] font-semibold ${groupBadge[h.group]}">${h.group}</span>
+                  <span class="text-[10px] font-medium text-slate-400">Path ${h.path} · ${h.attribution}</span>
+                </div>
+                <p class="font-display mt-2 text-base font-semibold text-amber-100">${h.name} <span class="text-xs font-normal text-slate-400">(${h.value})</span></p>
+                <p class="text-[11px] font-medium text-amber-300/90">${h.meaning}</p>
+              </div>
+              <span class="font-hebrew flex h-12 w-12 shrink-0 items-center justify-center rounded-xl border border-amber-300/30 bg-[#0b0d17]/75 text-2xl font-bold text-amber-200">${h.glyph}</span>
+            </div>
+            <p class="mt-2.5 text-xs leading-relaxed text-slate-300">${h.teaching}</p>
+            <div class="mt-3 flex w-full items-center justify-between border-t border-white/10 pt-2 text-[11px]">
+              <span class="font-display font-semibold text-amber-50">${c.rank} · ${c.name}</span>
+              <span class="text-slate-400">${h.sephiroth}</span>
+            </div>
+          </button>
+        `;
+      }).join("");
+
+      container.querySelectorAll("[data-heb-card]").forEach(btn => {
+        btn.addEventListener("click", () => openModal(Number(btn.dataset.hebCard)));
+      });
+
+      document.querySelectorAll("#hebrew-group-filters .pill-btn").forEach(btn => {
+        btn.classList.toggle("active", btn.dataset.hebGroup === groupFilter);
+        if (!btn.dataset.bound) {
+          btn.dataset.bound = "1";
+          btn.addEventListener("click", () => renderHebrewGuide(btn.dataset.hebGroup));
+        }
+      });
+    }
+
+    // Quiz Engine
+    function generateQuestion() {
+      const mode = document.getElementById("quiz-mode").value;
+      const suitScope = document.getElementById("quiz-suit").value;
+      const pool = mode === "hebrew-to-card" ? CARDS.filter(c => c.hebrew) : (suitScope === "All" ? CARDS : CARDS.filter(c => c.suit === suitScope));
+      const target = pool[Math.floor(Math.random() * pool.length)];
+      quizAnswered = false;
+
+      document.getElementById("quiz-q-badge").textContent = `Q${quizTotal + 1}`;
+      document.getElementById("quiz-feedback").classList.add("hidden");
+      const nextBtn = document.getElementById("btn-quiz-next");
+      nextBtn.classList.add("hidden");
+      nextBtn.classList.remove("inline-flex");
+
+      const promptLabel = document.getElementById("quiz-prompt-label");
+      const promptBody = document.getElementById("quiz-prompt-body");
+      const optionsEl = document.getElementById("quiz-options");
+
+      let options = [];
+      let correctValue = "";
+
+      if (mode === "meaning-to-card") {
+        promptLabel.textContent = "Identify the card from its meaning";
+        promptBody.innerHTML = `
+          <div class="flex flex-wrap gap-1.5 mb-3">
+            ${target.keywords.map(k => `<span class="rounded-full border border-amber-300/30 bg-amber-300/10 px-2.5 py-0.5 text-xs font-medium text-amber-100">${k}</span>`).join("")}
+          </div>
+          <p class="text-base leading-relaxed text-slate-100">${target.desc}</p>
+        `;
+        correctValue = target.name;
+        const distractors = shuffleArray(pool.filter(c => c.id !== target.id)).slice(0, 3);
+        options = shuffleArray([target, ...distractors]).map(c => ({ label: c.name, sub: `${c.suit} · ${c.rank}`, value: c.name }));
+      } else if (mode === "card-to-keywords") {
+        const st = SUIT_STYLES[target.suit];
+        promptLabel.textContent = "Match the card to its keywords";
+        promptBody.innerHTML = `
+          <div class="flex items-center gap-4">
+            <div class="flex h-16 w-16 shrink-0 items-center justify-center rounded-2xl border ${st.ring}">${getSuitSVG(target.suit, "h-10 w-10")}</div>
+            <div>
+              <p class="text-xs font-semibold uppercase tracking-widest ${st.text}">${target.suit} · ${target.rank}</p>
+              <h3 class="font-display text-2xl font-bold text-amber-50 sm:text-3xl">${target.name}</h3>
+            </div>
+          </div>
+        `;
+        correctValue = target.keywords.join(" · ");
+        const distractors = shuffleArray(pool.filter(c => c.id !== target.id)).slice(0, 3);
+        options = shuffleArray([target, ...distractors]).map(c => ({ label: c.keywords.join(" · "), sub: "", value: c.keywords.join(" · ") }));
+      } else if (mode === "hebrew-to-card") {
+        const h = target.hebrew;
+        promptLabel.textContent = "Match the Hebrew letter & path to its Major Arcana";
+        promptBody.innerHTML = `
+          <div class="flex items-center gap-4">
+            <div class="font-hebrew flex h-20 w-20 shrink-0 items-center justify-center rounded-2xl border border-amber-300/45 bg-amber-400/10 text-4xl font-bold text-amber-200">${h.glyph}</div>
+            <div>
+              <p class="text-xs font-semibold uppercase tracking-widest text-amber-300">${h.group} Letter · Path ${h.path} · ${h.attribution}</p>
+              <h3 class="font-display text-2xl font-bold text-amber-50 sm:text-3xl">${h.name} <span class="text-base font-normal text-slate-400">(Value ${h.value})</span></h3>
+              <p class="mt-1 text-sm text-slate-300">${h.meaning} · ${h.sephiroth}</p>
+            </div>
+          </div>
+          <p class="mt-3 text-xs leading-relaxed text-slate-300/90">${h.teaching}</p>
+        `;
+        correctValue = target.name;
+        const distractors = shuffleArray(pool.filter(c => c.id !== target.id)).slice(0, 3);
+        options = shuffleArray([target, ...distractors]).map(c => ({ label: c.name, sub: `Major Arcana · ${c.rank}`, value: c.name }));
+      } else {
+        const st = SUIT_STYLES[target.suit];
+        promptLabel.textContent = "Which suit & element does this card belong to?";
+        promptBody.innerHTML = `
+          <h3 class="font-display text-3xl font-bold text-amber-50">${target.name}</h3>
+          <p class="mt-2 text-sm text-slate-300">Rank: ${target.rank} · Theme keywords: ${target.keywords.join(", ")}</p>
+        `;
+        const allGroups = [
+          { label: "Major Arcana · Trump", value: "Major Arcana" },
+          { label: "Wands · Fire", value: "Wands" },
+          { label: "Cups · Water", value: "Cups" },
+          { label: "Swords · Air", value: "Swords" },
+          { label: "Pentacles · Earth", value: "Pentacles" }
+        ];
+        correctValue = target.suit;
+        const others = shuffleArray(allGroups.filter(g => g.value !== target.suit)).slice(0, 3);
+        options = shuffleArray([allGroups.find(g => g.value === target.suit), ...others]).map(g => ({ label: g.label, sub: "", value: g.value }));
+      }
+
+      currentQuestion = { target, correctValue };
+      optionsEl.innerHTML = options.map((opt, idx) => `
+        <button data-opt-val="${escapeHtml(opt.value)}" class="quiz-opt rounded-xl border border-white/15 bg-white/5 p-3.5 text-left text-sm font-medium text-slate-100 transition hover:border-amber-300/60 hover:bg-white/10">
+          <span class="block">${escapeHtml(opt.label)}</span>
+          ${opt.sub ? `<span class="mt-0.5 block text-[11px] font-normal text-slate-400">${escapeHtml(opt.sub)}</span>` : ""}
+        </button>
+      `).join("");
+
+      optionsEl.querySelectorAll(".quiz-opt").forEach(btn => {
+        btn.addEventListener("click", () => handleQuizAnswer(btn));
+      });
+    }
+
+    function handleQuizAnswer(btn) {
+      if (quizAnswered || !currentQuestion) return;
+      quizAnswered = true;
+      quizTotal += 1;
+      const chosen = btn.dataset.optVal;
+      const isCorrect = chosen === currentQuestion.correctValue;
+
+      if (isCorrect) {
+        quizScore += 1;
+        quizStreak += 1;
+        if (getStatus(currentQuestion.target.id) === "new") {
+          progress[currentQuestion.target.id] = "learning";
+        } else if (getStatus(currentQuestion.target.id) === "learning") {
+          progress[currentQuestion.target.id] = "mastered";
+        }
+      } else {
+        quizStreak = 0;
+        progress[currentQuestion.target.id] = "review";
+      }
+      saveProgress();
+      updateMasteryBar();
+
+      document.getElementById("quiz-score").textContent = `${quizScore} / ${quizTotal}`;
+      document.getElementById("quiz-streak").textContent = `${quizStreak} 🔥`;
+
+      document.querySelectorAll(".quiz-opt").forEach(b => {
+        b.disabled = true;
+        if (b.dataset.optVal === currentQuestion.correctValue) {
+          b.className = "quiz-opt rounded-xl border border-emerald-400 bg-emerald-500/20 p-3.5 text-left text-sm font-semibold text-emerald-100";
+        } else if (b === btn && !isCorrect) {
+          b.className = "quiz-opt rounded-xl border border-rose-400 bg-rose-500/20 p-3.5 text-left text-sm font-semibold text-rose-100";
+        } else {
+          b.classList.add("opacity-45");
+        }
+      });
+
+      const fb = document.getElementById("quiz-feedback");
+      fb.classList.remove("hidden");
+      const hebNote = currentQuestion.target.hebrew
+        ? ` <span class="text-amber-200/95">Hebrew: <span class="font-hebrew text-sm">${currentQuestion.target.hebrew.glyph}</span> ${currentQuestion.target.hebrew.name} (${currentQuestion.target.hebrew.meaning}, value ${currentQuestion.target.hebrew.value}, Path ${currentQuestion.target.hebrew.path} · ${currentQuestion.target.hebrew.attribution}).</span>`
+        : "";
+      if (isCorrect) {
+        fb.className = "mt-5 rounded-xl border border-emerald-400/40 bg-emerald-500/10 p-4 text-xs leading-relaxed text-emerald-100";
+        fb.innerHTML = `<strong class="text-emerald-300">Correct!</strong> ${currentQuestion.target.name} (${currentQuestion.target.suit} · ${currentQuestion.target.element}) — ${currentQuestion.target.desc}${hebNote}`;
+      } else {
+        fb.className = "mt-5 rounded-xl border border-rose-400/40 bg-rose-500/10 p-4 text-xs leading-relaxed text-rose-100";
+        fb.innerHTML = `<strong class="text-rose-300">Not quite.</strong> The right answer is <strong>${currentQuestion.target.name}</strong> (${currentQuestion.target.suit} · ${currentQuestion.target.element}). Marked for review. ${currentQuestion.target.desc}${hebNote}`;
+      }
+
+      const nextBtn = document.getElementById("btn-quiz-next");
+      nextBtn.classList.remove("hidden");
+      nextBtn.classList.add("inline-flex");
+    }
+
+    function shuffleArray(arr) {
+      const a = arr.slice();
+      for (let i = a.length - 1; i > 0; i--) {
+        const j = Math.floor(Math.random() * (i + 1));
+        [a[i], a[j]] = [a[j], a[i]];
+      }
+      return a;
+    }
+
+    function escapeHtml(str) {
+      return String(str)
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;");
+    }
+
+    function syncSuitPills() {
+      document.querySelectorAll("#suit-filters .pill-btn").forEach(p => {
+        p.classList.toggle("active", p.dataset.suit === filterSuit);
+      });
+    }
+
+    function switchTab(tab) {
+      activeTab = tab;
+      document.querySelectorAll(".tab-btn").forEach(b => {
+        b.classList.toggle("active", b.dataset.tab === tab);
+      });
+      ["flashcards", "quiz", "gallery", "guide"].forEach(t => {
+        document.getElementById(`view-${t}`).classList.toggle("hidden", t !== tab);
+      });
+      document.getElementById("filter-bar").classList.toggle("hidden", tab === "quiz" || tab === "guide");
+      document.getElementById("gallery-search-wrap").classList.toggle("hidden", tab !== "gallery");
+
+      if (tab === "flashcards") renderFlashcard();
+      if (tab === "gallery") renderGallery();
+      if (tab === "quiz" && !currentQuestion) generateQuestion();
+      if (tab === "guide") renderGuide();
+      if (window.lucide) lucide.createIcons();
+    }
+
+    // Event Wiring
+    function init() {
+      loadProgress();
+      updateMasteryBar();
+      renderFlashcard();
+      renderGuide();
+
+      document.querySelectorAll(".tab-btn").forEach(btn => {
+        btn.addEventListener("click", () => switchTab(btn.dataset.tab));
+      });
+
+      document.querySelectorAll("#suit-filters .pill-btn").forEach(btn => {
+        btn.addEventListener("click", () => {
+          filterSuit = btn.dataset.suit;
+          syncSuitPills();
+          currentIndex = 0;
+          isFlipped = false;
+          if (activeTab === "flashcards") renderFlashcard();
+          if (activeTab === "gallery") renderGallery();
+        });
+      });
+
+      document.getElementById("status-filter").addEventListener("change", e => {
+        filterStatus = e.target.value;
+        currentIndex = 0;
+        isFlipped = false;
+        if (activeTab === "flashcards") renderFlashcard();
+        if (activeTab === "gallery") renderGallery();
+      });
+
+      document.getElementById("gallery-search").addEventListener("input", e => {
+        searchQuery = e.target.value;
+        if (activeTab === "gallery") renderGallery();
+      });
+
+      document.getElementById("btn-shuffle").addEventListener("click", () => {
+        isShuffled = !isShuffled;
+        if (isShuffled) shuffleOrder = shuffleArray(CARDS.map(c => c.id));
+        const btn = document.getElementById("btn-shuffle");
+        btn.classList.toggle("border-amber-400/60", isShuffled);
+        btn.classList.toggle("text-amber-200", isShuffled);
+        btn.classList.toggle("bg-amber-400/15", isShuffled);
+        currentIndex = 0;
+        isFlipped = false;
+        showToast(isShuffled ? "Deck shuffled" : "Restored deck order");
+        if (activeTab === "flashcards") renderFlashcard();
+        if (activeTab === "gallery") renderGallery();
+      });
+
+      document.getElementById("btn-clear-filters-fc").addEventListener("click", () => {
+        filterSuit = "All";
+        filterStatus = "all";
+        document.getElementById("status-filter").value = "all";
+        syncSuitPills();
+        currentIndex = 0;
+        isFlipped = false;
+        renderFlashcard();
+      });
+
+      document.getElementById("fc-inner").addEventListener("click", e => {
+        if (e.target.closest("a")) return;
+        isFlipped = !isFlipped;
+        document.getElementById("fc-inner").classList.toggle("is-flipped", isFlipped);
+      });
+      document.getElementById("btn-flip-top").addEventListener("click", () => {
+        isFlipped = !isFlipped;
+        document.getElementById("fc-inner").classList.toggle("is-flipped", isFlipped);
+      });
+      document.getElementById("toggle-hint").addEventListener("change", renderFlashcard);
+
+      document.getElementById("btn-prev").addEventListener("click", () => {
+        isFlipped = false;
+        currentIndex--;
+        renderFlashcard();
+      });
+      document.getElementById("btn-next").addEventListener("click", () => {
+        isFlipped = false;
+        currentIndex++;
+        renderFlashcard();
+      });
+
+      document.querySelectorAll(".rate-btn").forEach(btn => {
+        btn.addEventListener("click", () => {
+          const list = getFilteredCards();
+          if (list.length === 0) return;
+          setCardRating(list[currentIndex].id, btn.dataset.rate, true);
+        });
+      });
+
+      // Quiz controls
+      document.getElementById("quiz-mode").addEventListener("change", generateQuestion);
+      document.getElementById("quiz-suit").addEventListener("change", generateQuestion);
+      document.getElementById("btn-quiz-next").addEventListener("click", generateQuestion);
+
+      // Modal controls
+      document.getElementById("modal-close").addEventListener("click", closeModal);
+      document.getElementById("detail-modal").addEventListener("click", e => {
+        if (e.target.id === "detail-modal") closeModal();
+      });
+      document.querySelectorAll("[data-modal-rate]").forEach(btn => {
+        btn.addEventListener("click", () => {
+          if (modalCardId === null) return;
+          setCardRating(modalCardId, btn.dataset.modalRate, false);
+        });
+      });
+      document.getElementById("modal-study-btn").addEventListener("click", () => {
+        if (modalCardId === null) return;
+        const targetId = modalCardId;
+        closeModal();
+        filterSuit = "All";
+        filterStatus = "all";
+        searchQuery = "";
+        isShuffled = false;
+        document.getElementById("status-filter").value = "all";
+        document.getElementById("gallery-search").value = "";
+        syncSuitPills();
+        currentIndex = CARDS.findIndex(c => c.id === targetId);
+        isFlipped = false;
+        switchTab("flashcards");
+      });
+
+      // Reset modal
+      const resetModal = document.getElementById("reset-modal");
+      document.getElementById("btn-open-reset").addEventListener("click", () => {
+        resetModal.classList.remove("hidden");
+        resetModal.classList.add("flex");
+      });
+      document.getElementById("btn-reset-cancel").addEventListener("click", () => {
+        resetModal.classList.add("hidden");
+        resetModal.classList.remove("flex");
+      });
+      document.getElementById("btn-reset-confirm").addEventListener("click", () => {
+        progress = {};
+        quizScore = 0;
+        quizTotal = 0;
+        quizStreak = 0;
+        saveProgress();
+        updateMasteryBar();
+        document.getElementById("quiz-score").textContent = "0 / 0";
+        document.getElementById("quiz-streak").textContent = "0 🔥";
+        resetModal.classList.add("hidden");
+        resetModal.classList.remove("flex");
+        showToast("Progress cleared");
+        if (activeTab === "flashcards") renderFlashcard();
+        if (activeTab === "gallery") renderGallery();
+      });
+
+      // Keyboard shortcuts (Flashcards view)
+      document.addEventListener("keydown", e => {
+        if (e.target.tagName === "INPUT" || e.target.tagName === "SELECT" || e.target.tagName === "TEXTAREA") return;
+        if (activeTab !== "flashcards") return;
+        const list = getFilteredCards();
+        if (list.length === 0) return;
+
+        if (e.code === "Space") {
+          e.preventDefault();
+          isFlipped = !isFlipped;
+          document.getElementById("fc-inner").classList.toggle("is-flipped", isFlipped);
+        } else if (e.key === "ArrowRight") {
+          isFlipped = false;
+          currentIndex++;
+          renderFlashcard();
+        } else if (e.key === "ArrowLeft") {
+          isFlipped = false;
+          currentIndex--;
+          renderFlashcard();
+        } else if (e.key === "1") {
+          setCardRating(list[currentIndex].id, "review", true);
+        } else if (e.key === "2") {
+          setCardRating(list[currentIndex].id, "learning", true);
+        } else if (e.key === "3") {
+          setCardRating(list[currentIndex].id, "mastered", true);
+        }
+      });
+
+      if (window.lucide) lucide.createIcons();
+    }
+
+    window.addEventListener("DOMContentLoaded", init);
+  </script>
+</body>
+</html>
